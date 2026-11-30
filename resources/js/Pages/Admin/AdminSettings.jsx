@@ -38,8 +38,8 @@ export default function AdminSettings({ marketplace = {}, sections = [], securit
                                 <p className="text-sm text-muted-foreground">Marketplace</p>
                                 <Store className="size-5 text-primary" />
                             </div>
-                            <p className="mt-4 text-2xl font-semibold">{marketplace.name ?? 'Pasaraya'}</p>
-                            <p className="mt-2 text-sm text-muted-foreground">{marketplace.email ?? 'hello@pasaraya.id'}</p>
+                            <p className="mt-4 text-2xl font-semibold">{marketplace.name ?? '-'}</p>
+                            <p className="mt-2 text-sm text-muted-foreground">{marketplace.email ?? '-'}</p>
                         </div>
 
                         <div className="rounded-[28px] border border-border bg-card p-5 shadow-sm">
@@ -47,7 +47,7 @@ export default function AdminSettings({ marketplace = {}, sections = [], securit
                                 <p className="text-sm text-muted-foreground">Komisi</p>
                                 <Wrench className="size-5 text-primary" />
                             </div>
-                            <p className="mt-4 text-2xl font-semibold">{marketplace.commission ?? '5%'}</p>
+                            <p className="mt-4 text-2xl font-semibold">{marketplace.commission ?? '-'}</p>
                             <p className="mt-2 text-sm text-muted-foreground">Persentase marketplace fee</p>
                         </div>
 
@@ -105,19 +105,19 @@ export default function AdminSettings({ marketplace = {}, sections = [], securit
                         <div className="mt-5 grid gap-4 md:grid-cols-4">
                             <div className="rounded-2xl border border-border bg-background/70 p-4">
                                 <p className="text-sm text-muted-foreground">Nama marketplace</p>
-                                <p className="mt-2 text-lg font-semibold">{marketplace.name ?? 'Pasaraya'}</p>
+                                <p className="mt-2 text-lg font-semibold">{marketplace.name ?? '-'}</p>
                             </div>
                             <div className="rounded-2xl border border-border bg-background/70 p-4">
                                 <p className="text-sm text-muted-foreground">Komisi</p>
-                                <p className="mt-2 text-lg font-semibold">{marketplace.commission ?? '5%'}</p>
+                                <p className="mt-2 text-lg font-semibold">{marketplace.commission ?? '-'}</p>
                             </div>
                             <div className="rounded-2xl border border-border bg-background/70 p-4">
                                 <p className="text-sm text-muted-foreground">Pajak</p>
-                                <p className="mt-2 text-lg font-semibold">{marketplace.tax ?? '0%'}</p>
+                                <p className="mt-2 text-lg font-semibold">{marketplace.tax ?? '-'}</p>
                             </div>
                             <div className="rounded-2xl border border-border bg-background/70 p-4">
                                 <p className="text-sm text-muted-foreground">Currency</p>
-                                <p className="mt-2 text-lg font-semibold">{marketplace.currency ?? 'IDR'}</p>
+                                <p className="mt-2 text-lg font-semibold">{marketplace.currency ?? '-'}</p>
                             </div>
                         </div>
                     </section>

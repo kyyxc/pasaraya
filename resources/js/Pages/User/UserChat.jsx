@@ -2,6 +2,7 @@ import { Link } from '@inertiajs/react';
 import { MessageSquare, Phone, Search } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import ProfileMenu from '../../components/profile-menu';
+import SellerLink from '../../components/seller-link';
 
 const formatDateTime = (value) => {
     if (!value) {
@@ -178,7 +179,13 @@ export default function UserChat({ auth, conversations = [], selectedConversatio
                                 <>
                                     <div className="flex items-center justify-between border-b border-border px-5 py-4">
                                         <div>
-                                            <h2 className="text-lg font-semibold text-foreground">{activeConversation.seller_name}</h2>
+                                            <h2 className="text-lg font-semibold text-foreground">
+                                                <SellerLink
+                                                    storeSlug={activeConversation.store_slug}
+                                                    seller={activeConversation.seller_name}
+                                                    className="transition hover:text-primary"
+                                                />
+                                            </h2>
                                             <p className="text-sm text-muted-foreground">{activeConversation.product_name}</p>
                                         </div>
                                         <div className="inline-flex items-center gap-2 rounded-full border border-border bg-background px-3 py-1.5 text-xs text-muted-foreground">

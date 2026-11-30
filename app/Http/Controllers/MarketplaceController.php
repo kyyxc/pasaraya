@@ -290,6 +290,7 @@ class MarketplaceController extends Controller
                     'id' => $conversation->id,
                     'seller_id' => $conversation->store?->owner?->id ?? $conversation->store_id,
                     'seller_name' => $sellerName,
+                    'store_slug' => $conversation->store?->slug,
                     'seller_email' => $conversation->store?->owner?->email,
                     'product_name' => $conversation->product?->name ?? 'Produk',
                     'last_message_at' => $lastMessage?->created_at?->toISOString(),

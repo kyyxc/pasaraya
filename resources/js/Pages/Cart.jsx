@@ -2,7 +2,7 @@ import { Link } from '@inertiajs/react';
 import { ArrowRight, Menu, Minus, Plus, Search, ShoppingCart, Trash2, X } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import ProfileMenu from '../components/profile-menu';
-import { Button } from '../components/ui/button';
+import SellerLink from '../components/seller-link';
 import { getCartItems, removeCartItem, saveCartItems } from '../lib/cart';
 
 const formatPrice = (amount) =>
@@ -16,12 +16,16 @@ export default function Cart({ message = 'Keranjang belanja Anda', auth }) {
     const user = auth?.user;
     const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
     const [searchQuery, setSearchQuery] = useState('');
-    const [items, setItems] = useState(() => getCartItems());
-    const [checkoutMessage, setCheckoutMessage] = useState('');
+    const [items, setItems] = useState(() => (user ? getCartItems(user.id) : []));
 
     useEffect(() => {
-        setItems(getCartItems());
-    }, []);
+        if (!user) {
+            window.location.href = '/login';
+            return;
+        }
+
+        setItems(getCartItems(user.id));
+    }, [user]);
 
     const filteredItems = useMemo(() => {
         const query = searchQuery.trim().toLowerCase();
@@ -41,18 +45,20 @@ export default function Cart({ message = 'Keranjang belanja Anda', auth }) {
     const total = subtotal + shipping - discount;
 
     const adjustQty = (id, delta) => {
+        if (!user) return;
         setItems((current) => {
             const next = current
                 .map((item) => (item.id === id ? { ...item, qty: Math.max(1, Number(item.qty || 1) + delta) } : item))
                 .filter((item) => Number(item.qty) > 0);
 
-            saveCartItems(next);
+            saveCartItems(next, user.id);
             return next;
         });
     };
 
     const removeItem = (id) => {
-        const next = removeCartItem(id);
+        if (!user) return;
+        const next = removeCartItem(id, user.id);
         setItems(next);
     };
 
@@ -141,7 +147,11 @@ export default function Cart({ message = 'Keranjang belanja Anda', auth }) {
                                         </div>
                                         <div>
                                             <h2 className="text-lg font-semibold text-foreground">{item.name}</h2>
-                                            <p className="text-sm text-muted-foreground">{item.seller}</p>
+                                            <SellerLink
+                                                storeSlug={item.store_slug}
+                                                seller={item.seller}
+                                                className="text-sm text-muted-foreground transition hover:text-primary"
+                                            />
                                             <p className="mt-1 text-base font-semibold text-foreground">{formatPrice(item.price * item.qty)}</p>
                                         </div>
                                     </div>
@@ -202,20 +212,13 @@ export default function Cart({ message = 'Keranjang belanja Anda', auth }) {
                         <span>{formatPrice(total)}</span>
                     </div>
 
-                    {checkoutMessage ? (
-                        <div className="mt-4 rounded-2xl border border-primary/20 bg-primary/5 p-3 text-sm text-primary">
-                            {checkoutMessage}
-                        </div>
-                    ) : null}
-
-                    <Button
-                        type="button"
-                        onClick={() => setCheckoutMessage('Checkout demo: pembayaran tidak diproses pada pratinjau frontend ini.')}
-                        className="mt-6 w-full gap-2 rounded-full px-4 py-2.5 text-sm font-medium"
+                    <Link
+                        href="/checkout"
+                        className="mt-6 inline-flex w-full items-center justify-center gap-2 rounded-full bg-primary px-4 py-2.5 text-sm font-medium text-primary-foreground transition hover:bg-primary/90"
                     >
                         Lanjut ke Pembayaran
                         <ArrowRight className="size-4" />
-                    </Button>
+                    </Link>
 
                     <Link href="/products" className="mt-3 inline-flex w-full items-center justify-center rounded-full border border-border bg-background px-4 py-2.5 text-sm font-medium text-foreground transition hover:border-primary/40 hover:text-primary">
                         Lanjutkan belanja

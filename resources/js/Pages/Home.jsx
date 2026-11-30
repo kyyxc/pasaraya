@@ -1,4 +1,4 @@
-import { Link } from '@inertiajs/react';
+import { Link, router } from '@inertiajs/react';
 import {
     ArrowRight,
     BadgeCheck,
@@ -15,8 +15,9 @@ import {
 } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import ProfileMenu from '../components/profile-menu';
+import SellerLink from '../components/seller-link';
 import { Button } from '../components/ui/button';
-import { addProductToCart, getCartCount } from '../lib/cart';
+import { addProductToCart, clearGuestCart, getCartCount } from '../lib/cart';
 
 const formatPrice = (amount) =>
     new Intl.NumberFormat('id-ID', {
@@ -30,14 +31,24 @@ export default function Home({ message = 'Selamat datang di Pasaraya', auth, cat
     const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
     const [searchQuery, setSearchQuery] = useState('');
     const [selectedCategory, setSelectedCategory] = useState('all');
-    const [cartCount, setCartCount] = useState(() => getCartCount());
+    const [cartCount, setCartCount] = useState(() => (user ? getCartCount(user.id) : 0));
 
     useEffect(() => {
-        const syncCart = () => setCartCount(getCartCount());
+        if (!user) {
+            clearGuestCart();
+            setCartCount(0);
+            return;
+        }
+
+        const syncCart = () => setCartCount(getCartCount(user.id));
         syncCart();
         window.addEventListener('storage', syncCart);
-        return () => window.removeEventListener('storage', syncCart);
-    }, []);
+        window.addEventListener('cart-updated', syncCart);
+        return () => {
+            window.removeEventListener('storage', syncCart);
+            window.removeEventListener('cart-updated', syncCart);
+        };
+    }, [user]);
 
     const categories = Array.isArray(categoryList) ? categoryList : [];
     const banners = Array.isArray(bannerList) ? bannerList : [];
@@ -70,8 +81,20 @@ export default function Home({ message = 'Selamat datang di Pasaraya', auth, cat
     );
 
     const handleAddToCart = (product) => {
-        const nextItems = addProductToCart(product);
+        if (!user) {
+            router.visit('/login');
+            return;
+        }
+
+        const nextItems = addProductToCart(product, user.id);
         setCartCount(nextItems.reduce((total, item) => total + Number(item.qty || 0), 0));
+    };
+
+    const handleRequireAuth = () => {
+        if (!user) {
+            router.visit('/login');
+            return;
+        }
     };
 
     const trending = useMemo(() => products.slice(0, 4).map((product) => product.name), [products]);
@@ -123,14 +146,16 @@ export default function Home({ message = 'Selamat datang di Pasaraya', auth, cat
                             {mobileMenuOpen ? <X className="size-4" /> : <Menu className="size-4" />}
                         </Button>
                         <Link
-                            href="/cart"
+                            href={user ? '/cart' : '/login'}
                             className="inline-flex items-center rounded-full border border-border bg-background px-2.5 py-2 text-sm font-medium text-foreground transition hover:border-primary/30 hover:text-primary"
                         >
                             <ShoppingCart className="size-4" />
                             <span className="ml-2 hidden sm:inline">Keranjang</span>
-                            <span className="ml-2 inline-flex size-5 items-center justify-center rounded-full bg-primary text-[10px] font-semibold text-primary-foreground">
-                                {cartCount}
-                            </span>
+                            {user && cartCount > 0 ? (
+                                <span className="ml-2 inline-flex size-5 items-center justify-center rounded-full bg-primary text-[10px] font-semibold text-primary-foreground">
+                                    {cartCount}
+                                </span>
+                            ) : null}
                         </Link>
                         <ProfileMenu user={user} />
                     </div>
@@ -314,14 +339,18 @@ export default function Home({ message = 'Selamat datang di Pasaraya', auth, cat
                                     <div className="absolute bottom-3 left-3 right-3 flex h-16 items-end justify-between rounded-2xl bg-background/75 p-3 ring-1 ring-border backdrop-blur-sm">
                                         <div>
                                             <p className="text-[11px] uppercase tracking-[0.15em] text-muted-foreground">Penjual</p>
-                                            <Link
-                                                href={product.store_slug ? `/stores/${product.store_slug}` : '/products'}
+                                            <SellerLink
+                                                storeSlug={product.store_slug}
+                                                seller={product.seller}
                                                 className="text-sm font-medium text-foreground transition hover:text-primary"
-                                            >
-                                                {product.seller}
-                                            </Link>
+                                            />
                                         </div>
-                                        <button type="button" className="flex size-8 items-center justify-center rounded-full bg-background text-muted-foreground shadow-sm ring-1 ring-border transition hover:text-primary">
+                                        <button
+                                            type="button"
+                                            onClick={handleRequireAuth}
+                                            aria-label="Simpan ke favorit"
+                                            className="flex size-8 items-center justify-center rounded-full bg-background text-muted-foreground shadow-sm ring-1 ring-border transition hover:text-primary"
+                                        >
                                             <Heart className="size-4" />
                                         </button>
                                     </div>
@@ -333,12 +362,11 @@ export default function Home({ message = 'Selamat datang di Pasaraya', auth, cat
                                 <div className="space-y-4 p-4">
                                     <div>
                                         <Link href={`/products/${product.id}`} className="text-lg font-semibold text-foreground hover:text-primary">{product.name}</Link>
-                                        <Link
-                                            href={product.store_slug ? `/stores/${product.store_slug}` : '/products'}
+                                        <SellerLink
+                                            storeSlug={product.store_slug}
+                                            seller={product.seller}
                                             className="mt-1 block text-sm text-muted-foreground transition hover:text-primary"
-                                        >
-                                            {product.seller}
-                                        </Link>
+                                        />
                                     </div>
 
                                     <div className="flex items-center justify-between gap-3">

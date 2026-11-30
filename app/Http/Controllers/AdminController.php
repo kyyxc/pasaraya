@@ -9,11 +9,13 @@ use App\Models\OrderItem;
 use App\Models\Payment;
 use App\Models\Product;
 use App\Models\Promotion;
+use App\Models\Review;
+use App\Models\Setting;
 use App\Models\Store;
 use App\Models\User;
-use App\Models\Review;
 use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
@@ -26,6 +28,8 @@ class AdminController extends Controller
     {
         $now = now();
         $startOfMonth = $now->copy()->startOfMonth();
+        $previousMonthStart = $startOfMonth->copy()->subMonth();
+        $previousMonthEnd = $startOfMonth->copy()->subSecond();
         $monthsBack = [];
 
         for ($i = 5; $i >= 0; $i--) {
@@ -118,37 +122,46 @@ class AdminController extends Controller
         $recentProduct = Product::query()->latest('created_at')->first();
         $latestOrder = Order::query()->latest('created_at')->first();
         $pendingStore = Store::query()->where('status', Store::STATUS_PENDING)->latest('created_at')->first();
+        $lowRatedReviewCount = Review::query()->where('rating', '<=', 2)->count();
+        $lowRatedReview = Review::query()
+            ->with('orderItem.product')
+            ->where('rating', '<=', 2)
+            ->latest('created_at')
+            ->first();
+        $lowRatedProduct = $lowRatedReview?->orderItem?->product?->name;
 
         $recentActivity = [
             [
                 'type' => 'seller_new',
                 'title' => 'Seller baru mendaftar',
                 'detail' => $recentSeller ? $recentSeller->first_name.' '.$recentSeller->last_name.' berhasil mendaftar.' : 'Belum ada seller baru.',
-                'time' => $recentSeller ? $recentSeller->date_joined?->diffForHumans() : 'baru saja',
+                'time' => $recentSeller ? $recentSeller->date_joined?->diffForHumans() : '-',
             ],
             [
                 'type' => 'product_new',
                 'title' => 'Produk baru ditambahkan',
                 'detail' => $recentProduct ? $recentProduct->name.' dipublikasikan ke marketplace.' : 'Belum ada produk baru.',
-                'time' => $recentProduct ? $recentProduct->created_at?->diffForHumans() : 'baru saja',
+                'time' => $recentProduct ? $recentProduct->created_at?->diffForHumans() : '-',
             ],
             [
                 'type' => 'transaction',
                 'title' => 'Transaksi terbaru',
                 'detail' => $latestOrder ? 'Order '.$latestOrder->order_number.' berhasil diproses.' : 'Belum ada transaksi.',
-                'time' => $latestOrder ? $latestOrder->created_at?->diffForHumans() : 'baru saja',
+                'time' => $latestOrder ? $latestOrder->created_at?->diffForHumans() : '-',
             ],
             [
                 'type' => 'verification',
                 'title' => 'Pengajuan verifikasi toko',
                 'detail' => $pendingStore ? $pendingStore->name.' menunggu review admin.' : 'Tidak ada toko menunggu verifikasi.',
-                'time' => $pendingStore ? $pendingStore->created_at?->diffForHumans() : 'baru saja',
+                'time' => $pendingStore ? $pendingStore->created_at?->diffForHumans() : '-',
             ],
             [
                 'type' => 'report',
-                'title' => 'Laporan pengguna',
-                'detail' => '3 laporan baru masuk dari pelanggan.',
-                'time' => '3 jam lalu',
+                'title' => 'Ulasan perlu ditinjau',
+                'detail' => $lowRatedReviewCount > 0
+                    ? $lowRatedReviewCount.' ulasan rating rendah; terbaru: '.($lowRatedProduct ?? 'Produk tidak tersedia').'.'
+                    : 'Belum ada ulasan rating rendah.',
+                'time' => $lowRatedReview?->created_at?->diffForHumans() ?? '-',
             ],
         ];
 
@@ -172,26 +185,66 @@ class AdminController extends Controller
             ];
         })->values()->all();
 
-        $totalRevenue = (float) Order::query()->sum('total');
+        $financials = $this->financialSummary();
+        $currentMonthFinancials = $this->financialSummary($startOfMonth, $now);
+        $previousMonthFinancials = $this->financialSummary($previousMonthStart, $previousMonthEnd);
+        $activeStatuses = [
+            Order::STATUS_PENDING_PAYMENT,
+            Order::STATUS_CONFIRMED,
+            Order::STATUS_PROCESSING,
+            Order::STATUS_READY_FOR_PICKUP,
+            Order::STATUS_OUT_FOR_DELIVERY,
+        ];
+
         $stats = [
             'total_users' => User::query()->count(),
             'total_stores' => Store::query()->count(),
             'total_products' => Product::query()->count(),
             'total_transactions' => Order::query()->count(),
-            'total_revenue' => $totalRevenue,
-            'total_gmv' => $totalRevenue,
-            'total_commission' => $totalRevenue * 0.05,
-            'active_transactions' => Order::query()->whereIn('status', [
-                Order::STATUS_PENDING_PAYMENT,
-                Order::STATUS_CONFIRMED,
-                Order::STATUS_PROCESSING,
-                Order::STATUS_READY_FOR_PICKUP,
-                Order::STATUS_OUT_FOR_DELIVERY,
-            ])->count(),
+            'total_revenue' => $financials['platform_revenue'],
+            'total_gmv' => $financials['gmv'],
+            'total_commission' => $financials['projected_commission'],
+            'active_transactions' => Order::query()->whereIn('status', $activeStatuses)->count(),
+        ];
+
+        $statChanges = [
+            'total_users' => $this->growthPercentage(
+                User::query()->whereBetween('date_joined', [$startOfMonth, $now])->count(),
+                User::query()->whereBetween('date_joined', [$previousMonthStart, $previousMonthEnd])->count(),
+            ),
+            'total_stores' => $this->growthPercentage(
+                Store::query()->whereBetween('created_at', [$startOfMonth, $now])->count(),
+                Store::query()->whereBetween('created_at', [$previousMonthStart, $previousMonthEnd])->count(),
+            ),
+            'total_products' => $this->growthPercentage(
+                Product::query()->whereBetween('created_at', [$startOfMonth, $now])->count(),
+                Product::query()->whereBetween('created_at', [$previousMonthStart, $previousMonthEnd])->count(),
+            ),
+            'total_transactions' => $this->growthPercentage(
+                Order::query()->whereBetween('created_at', [$startOfMonth, $now])->count(),
+                Order::query()->whereBetween('created_at', [$previousMonthStart, $previousMonthEnd])->count(),
+            ),
+            'total_revenue' => $this->growthPercentage(
+                $currentMonthFinancials['platform_revenue'],
+                $previousMonthFinancials['platform_revenue'],
+            ),
+            'total_gmv' => $this->growthPercentage(
+                $currentMonthFinancials['gmv'],
+                $previousMonthFinancials['gmv'],
+            ),
+            'total_commission' => $this->growthPercentage(
+                $currentMonthFinancials['projected_commission'],
+                $previousMonthFinancials['projected_commission'],
+            ),
+            'active_transactions' => $this->growthPercentage(
+                Order::query()->whereIn('status', $activeStatuses)->whereBetween('created_at', [$startOfMonth, $now])->count(),
+                Order::query()->whereIn('status', $activeStatuses)->whereBetween('created_at', [$previousMonthStart, $previousMonthEnd])->count(),
+            ),
         ];
 
         return Inertia::render('Admin/AdminDashboard', [
             'stats' => $stats,
+            'statChanges' => $statChanges,
             'revenueChart' => $revenueChart,
             'transactionChart' => $transactionChart,
             'userGrowth' => $userGrowth,
@@ -285,7 +338,7 @@ class AdminController extends Controller
 
     public function products(Request $request)
     {
-        $query = Product::query()->with(['store', 'category']);
+        $query = Product::query()->with(['store', 'category', 'images']);
 
         if ($request->filled('q')) {
             $term = trim((string) $request->input('q'));
@@ -338,6 +391,12 @@ class AdminController extends Controller
         ])->values()->all();
 
         $products = $query->get()->map(function (Product $product) {
+            $images = $product->images
+                ->map(fn ($image) => $this->normalizeProductImage($image->image))
+                ->filter()
+                ->values()
+                ->all();
+
             return [
                 'id' => $product->id,
                 'store_id' => $product->store_id,
@@ -352,7 +411,8 @@ class AdminController extends Controller
                 'status' => $this->productStatusLabel($product),
                 'status_value' => $product->status,
                 'rating' => $this->productRating($product),
-                'image' => $product->images()->first()?->image ?? null,
+                'image' => $images[0] ?? null,
+                'images' => $images,
                 'created_at' => $product->created_at?->toISOString(),
             ];
         })->values()->all();
@@ -451,6 +511,19 @@ class AdminController extends Controller
             'summary' => $summary,
             'stores' => $stores,
         ]);
+    }
+
+    private function normalizeProductImage(?string $image): ?string
+    {
+        if (blank($image)) {
+            return null;
+        }
+
+        if (str_starts_with($image, 'http://') || str_starts_with($image, 'https://') || str_starts_with($image, '/')) {
+            return $image;
+        }
+
+        return Storage::disk('public')->url($image);
     }
 
     private function savePrimaryImage(Product $product, UploadedFile $file): void
@@ -788,8 +861,9 @@ class AdminController extends Controller
 
     public function revenue()
     {
-        $gmv = (float) Order::query()->sum('total');
-        $platformCommission = $gmv * 0.05;
+        $financials = $this->financialSummary();
+        $gmv = $financials['gmv'];
+        $platformCommission = $financials['projected_commission'];
         $sellerRevenue = $gmv - $platformCommission;
         $pendingPayout = (float) Order::query()
             ->whereIn('status', [
@@ -800,7 +874,6 @@ class AdminController extends Controller
                 Order::STATUS_OUT_FOR_DELIVERY,
             ])
             ->sum('total');
-        $refundTotal = (float) Payment::query()->where('status', 'refunded')->sum('amount');
 
         $payments = Payment::query()
             ->with('order.buyer')
@@ -825,16 +898,16 @@ class AdminController extends Controller
         return Inertia::render('Admin/AdminRevenue', [
             'totals' => [
                 'gmv' => $gmv,
-                'marketplace_revenue' => $gmv * 0.05,
+                'marketplace_revenue' => $financials['platform_revenue'],
                 'platform_commission' => $platformCommission,
                 'seller_revenue' => $sellerRevenue,
-                'refund' => $refundTotal,
+                'refund' => $financials['refund'],
                 'pending_payout' => $pendingPayout,
             ],
             'payments' => $payments,
             'commissionRules' => [
-                ['label' => 'Komisi Pasaraya', 'value' => '5%', 'note' => 'Standar default'],
-                ['label' => 'Komisi UMKM', 'value' => '3%', 'note' => 'Untuk toko prioritas'],
+                ['label' => 'Komisi Pasaraya', 'value' => $this->formatPercentage($this->commissionRate()), 'note' => 'Tarif standar dari pengaturan sistem.'],
+                ['label' => 'Komisi UMKM', 'value' => $this->formatPercentage($this->umkmCommissionRate()), 'note' => 'Tarif toko prioritas dari pengaturan sistem.'],
             ],
         ]);
     }
@@ -1091,20 +1164,6 @@ class AdminController extends Controller
             ->values()
             ->all();
 
-        if ($notifications === []) {
-            $notifications = [
-                [
-                    'id' => 0,
-                    'title' => 'Belum ada notifikasi',
-                    'message' => 'Admin belum mengirimkan notifikasi apapun.',
-                    'target' => 'Semua',
-                    'type' => 'system',
-                    'status' => 'Draft',
-                    'created_at' => now()->format('d M Y H:i'),
-                ],
-            ];
-        }
-
         return Inertia::render('Admin/AdminNotifications', [
             'notifications' => $notifications,
         ]);
@@ -1169,23 +1228,34 @@ class AdminController extends Controller
 
     public function reports()
     {
-        $totalSales = (float) Order::query()->sum('total');
-        $platformRevenue = $totalSales * 0.05;
-        $commission = $platformRevenue * 0.6;
-        $newUsersThisMonth = User::query()->whereBetween('date_joined', [now()->startOfMonth(), now()->endOfDay()])->count();
+        $now = now();
+        $startOfMonth = $now->copy()->startOfMonth();
+        $previousMonthStart = $startOfMonth->copy()->subMonth();
+        $previousMonthEnd = $startOfMonth->copy()->subSecond();
+
+        $financials = $this->financialSummary();
+        $currentMonthFinancials = $this->financialSummary($startOfMonth, $now);
+        $previousMonthFinancials = $this->financialSummary($previousMonthStart, $previousMonthEnd);
+        $newUsersThisMonth = User::query()->whereBetween('date_joined', [$startOfMonth, $now])->count();
+        $previousMonthUsers = User::query()->whereBetween('date_joined', [$previousMonthStart, $previousMonthEnd])->count();
+
+        $statChanges = [
+            'sales' => $this->growthPercentage($currentMonthFinancials['gmv'], $previousMonthFinancials['gmv']),
+            'revenue' => $this->growthPercentage($currentMonthFinancials['platform_revenue'], $previousMonthFinancials['platform_revenue']),
+            'commission' => $this->growthPercentage($currentMonthFinancials['projected_commission'], $previousMonthFinancials['projected_commission']),
+            'new_users' => $this->growthPercentage($newUsersThisMonth, $previousMonthUsers),
+        ];
 
         $performance = [];
         for ($i = 5; $i >= 0; $i--) {
-            $monthStart = now()->copy()->subMonths($i)->startOfMonth();
-            $monthEnd = now()->copy()->subMonths($i)->endOfMonth();
-
-            $sales = (float) Order::query()->whereBetween('created_at', [$monthStart, $monthEnd])->sum('total');
-            $revenue = $sales * 0.05;
+            $monthStart = $now->copy()->subMonths($i)->startOfMonth();
+            $monthEnd = $now->copy()->subMonths($i)->endOfMonth();
+            $monthFinancials = $this->financialSummary($monthStart, $monthEnd);
 
             $performance[] = [
                 'label' => $monthStart->translatedFormat('M'),
-                'sales' => $sales,
-                'revenue' => $revenue,
+                'sales' => $monthFinancials['gmv'],
+                'revenue' => $monthFinancials['platform_revenue'],
                 'users' => User::query()->whereBetween('date_joined', [$monthStart, $monthEnd])->count(),
             ];
         }
@@ -1221,52 +1291,147 @@ class AdminController extends Controller
 
         return Inertia::render('Admin/AdminReports', [
             'summary' => [
-                'sales' => $totalSales,
-                'revenue' => $platformRevenue,
-                'commission' => $commission,
+                'sales' => $financials['gmv'],
+                'revenue' => $financials['platform_revenue'],
+                'commission' => $financials['projected_commission'],
                 'new_users' => $newUsersThisMonth,
+                'stat_changes' => $statChanges,
             ],
             'periods' => ['Harian', 'Mingguan', 'Bulanan', 'Tahunan', 'Custom'],
             'filters' => [
-                ['label' => 'Penjualan', 'value' => 'Rp '.number_format($totalSales / 1000000, 1, ',', '.').' Juta'],
-                ['label' => 'Pendapatan marketplace', 'value' => 'Rp '.number_format($platformRevenue / 1000000, 1, ',', '.').' Juta'],
-                ['label' => 'Komisi', 'value' => 'Rp '.number_format($commission / 1000000, 1, ',', '.').' Juta'],
-                ['label' => 'Pertumbuhan pengguna', 'value' => '+'.number_format((float) (($newUsersThisMonth / max(1, User::query()->count())) * 100), 1, ',', '.').' %'],
+                ['label' => 'Penjualan', 'value' => $this->formatShortCurrency($financials['gmv'])],
+                ['label' => 'Pendapatan marketplace', 'value' => $this->formatShortCurrency($financials['platform_revenue'])],
+                ['label' => 'Komisi', 'value' => $this->formatShortCurrency($financials['projected_commission'])],
+                ['label' => 'Pertumbuhan pengguna', 'value' => $statChanges['new_users']],
             ],
             'performance' => $performance,
             'topProducts' => $topProducts,
             'alerts' => [
-                ['title' => 'Laporan produk bermasalah', 'count' => $lowStockWarning],
-                ['title' => 'Keluhan pengiriman', 'count' => $shippingIssues],
-                ['title' => 'Komisi tertunda', 'count' => $pendingCommissions],
+                ['title' => 'Produk stok rendah', 'count' => $lowStockWarning],
+                ['title' => 'Pengiriman perlu dipantau', 'count' => $shippingIssues],
+                ['title' => 'Pembayaran tertunda', 'count' => $pendingCommissions],
+            ],
+            'priorities' => [
+                ['title' => 'Stok perlu ditinjau', 'detail' => $lowStockWarning.' produk memiliki stok rendah.'],
+                ['title' => 'Pengiriman aktif', 'detail' => $shippingIssues.' pesanan sedang diproses atau dikirim.'],
+                ['title' => 'Pembayaran belum selesai', 'detail' => $pendingCommissions.' pesanan masih menunggu pembayaran atau diproses.'],
             ],
         ]);
     }
 
     public function settings()
     {
+        $values = Setting::values([
+            'marketplace_name',
+            'marketplace_email',
+            'marketplace_phone',
+            'marketplace_logo',
+            'commission_rate',
+            'umkm_commission_rate',
+            'tax_rate',
+            'currency',
+            'payment_methods',
+            'delivery_methods',
+            'session_lifetime',
+            'two_factor',
+            'role_permission',
+        ]);
+
+        $name = $values['marketplace_name'] ?? '';
+        $email = $values['marketplace_email'] ?? '';
+        $phone = $values['marketplace_phone'] ?? '';
+        $logo = $values['marketplace_logo'] ?? '';
+        $paymentMethods = $values['payment_methods'] ?? '';
+        $deliveryMethods = $values['delivery_methods'] ?? '';
+        $sessionLifetime = $values['session_lifetime'] ?? '';
+        $roles = $values['role_permission'] ?? '';
+        $twoFactorEnabled = filter_var($values['two_factor'] ?? false, FILTER_VALIDATE_BOOLEAN);
+
         return Inertia::render('Admin/AdminSettings', [
             'marketplace' => [
-                'name' => 'Pasaraya',
-                'email' => 'hello@pasaraya.id',
-                'phone' => '+62 812-3456-7890',
-                'commission' => '5%',
-                'tax' => '0%',
-                'currency' => 'IDR',
+                'name' => $name,
+                'email' => $email,
+                'phone' => $phone,
+                'commission' => $this->formatPercentage($this->commissionRate()),
+                'tax' => $this->formatPercentage($this->settingRate('tax_rate', 0)),
+                'currency' => $values['currency'] ?? '',
             ],
             'sections' => [
-                ['title' => 'Nama Marketplace', 'value' => 'Pasaraya', 'status' => 'Aktif'],
-                ['title' => 'Logo & Favicon', 'value' => 'Terupload', 'status' => 'Lengkap'],
-                ['title' => 'Kontak & Informasi', 'value' => 'Aktif', 'status' => 'Tersedia'],
-                ['title' => 'Komisi Marketplace', 'value' => '5%', 'status' => 'Default'],
-                ['title' => 'Metode Pembayaran', 'value' => 'Transfer, E-Wallet, COD', 'status' => 'Aktif'],
-                ['title' => 'Metode Pengiriman', 'value' => 'Delivery & Pickup', 'status' => 'Aktif'],
+                ['title' => 'Nama Marketplace', 'value' => $name ?: 'Belum diisi', 'status' => filled($name) ? 'Aktif' : 'Belum diisi'],
+                ['title' => 'Logo & Favicon', 'value' => filled($logo) ? 'Terupload' : 'Belum diupload', 'status' => filled($logo) ? 'Lengkap' : 'Belum diisi'],
+                ['title' => 'Kontak & Informasi', 'value' => trim($email.' '.$phone) ?: 'Belum diisi', 'status' => filled($email.$phone) ? 'Tersedia' : 'Belum diisi'],
+                ['title' => 'Komisi Marketplace', 'value' => $this->formatPercentage($this->commissionRate()), 'status' => 'Dari pengaturan'],
+                ['title' => 'Metode Pembayaran', 'value' => $paymentMethods ?: 'Belum diisi', 'status' => filled($paymentMethods) ? 'Aktif' : 'Belum diisi'],
+                ['title' => 'Metode Pengiriman', 'value' => $deliveryMethods ?: 'Belum diisi', 'status' => filled($deliveryMethods) ? 'Aktif' : 'Belum diisi'],
             ],
             'security' => [
-                ['label' => '2FA Admin', 'value' => 'Diaktifkan'],
-                ['label' => 'Login Session', 'value' => '30 menit'],
-                ['label' => 'Role & Permission', 'value' => 'Terkonfigurasi'],
+                ['label' => '2FA Admin', 'value' => $twoFactorEnabled ? 'Diaktifkan' : 'Dinonaktifkan'],
+                ['label' => 'Login Session', 'value' => filled($sessionLifetime) ? $sessionLifetime.' menit' : '-'],
+                ['label' => 'Role & Permission', 'value' => $roles ?: '-'],
             ],
         ]);
+    }
+
+    private function settingRate(string $key, float $defaultPercentage): float
+    {
+        return max(0, (float) Setting::value($key, (string) $defaultPercentage)) / 100;
+    }
+
+    private function commissionRate(): float
+    {
+        return $this->settingRate('commission_rate', 5);
+    }
+
+    private function umkmCommissionRate(): float
+    {
+        return $this->settingRate('umkm_commission_rate', 3);
+    }
+
+    private function formatPercentage(float $rate): string
+    {
+        return number_format($rate * 100, 1, ',', '.').'%';
+    }
+
+    private function growthPercentage(float|int $current, float|int $previous): string
+    {
+        $current = (float) $current;
+        $previous = (float) $previous;
+
+        if ($previous == 0) {
+            return $current == 0 ? '0%' : '+100%';
+        }
+
+        $change = (($current - $previous) / abs($previous)) * 100;
+
+        return ($change >= 0 ? '+' : '-').number_format(abs($change), 1, ',', '.').'%';
+    }
+
+    /**
+     * @return array{gmv: float, paid_gmv: float, platform_revenue: float, projected_commission: float, refund: float}
+     */
+    private function financialSummary(?Carbon $start = null, ?Carbon $end = null): array
+    {
+        $orderQuery = Order::query();
+        $paymentQuery = Payment::query();
+
+        if ($start !== null && $end !== null) {
+            $orderQuery->whereBetween('created_at', [$start, $end]);
+            $paymentQuery->whereBetween('paid_at', [$start, $end]);
+        }
+
+        $gmv = (float) (clone $orderQuery)->sum('total');
+        $paidGmv = (float) (clone $paymentQuery)->where('status', Payment::STATUS_PAID)->sum('amount');
+        $platformRevenue = (float) (clone $paymentQuery)->where('status', Payment::STATUS_PAID)->sum('platform_fee_amount');
+        $refund = (float) (clone $paymentQuery)
+            ->whereIn('status', [Payment::STATUS_REFUNDED, Payment::STATUS_PARTIALLY_REFUNDED])
+            ->sum('amount');
+
+        return [
+            'gmv' => $gmv,
+            'paid_gmv' => $paidGmv,
+            'platform_revenue' => $platformRevenue,
+            'projected_commission' => $gmv * $this->commissionRate(),
+            'refund' => $refund,
+        ];
     }
 }

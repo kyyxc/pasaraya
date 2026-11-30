@@ -7,14 +7,15 @@ import {
     PackageCheck,
     Phone,
     ShieldCheck,
+    Store,
     User,
 } from 'lucide-react';
 import { Button } from '../../components/ui/button';
 
-const sellerBenefits = [
-    'Jangkauan lokal yang lebih baik',
-    'Perlindungan pembayaran aman',
-    'Manajemen stok yang mudah',
+const buyerBenefits = [
+    'Jelajahi produk segar dan kerajinan lokal terbaik',
+    'Pembayaran aman dan perlindungan pembeli terpercaya',
+    'Pengiriman lokal cepat langsung ke lokasi Anda',
 ];
 
 export default function Register({ message = 'Silakan daftar', auth, errors = {} }) {
@@ -54,6 +55,19 @@ export default function Register({ message = 'Silakan daftar', auth, errors = {}
             <div className="mx-auto grid min-h-screen max-w-7xl gap-8 px-4 py-6 sm:px-6 lg:grid-cols-[0.95fr_1.05fr] lg:px-8 lg:py-10">
                 <section className="flex items-center justify-center">
                     <div className="w-full max-w-xl rounded-[28px] border border-border bg-card p-6 shadow-sm sm:p-8">
+                        {/* Selector Tab: Pembeli vs Penjual */}
+                        <div className="mb-6 flex rounded-2xl border border-border bg-muted/60 p-1">
+                            <span className="flex-1 rounded-xl bg-background py-2 text-center text-xs font-semibold text-primary shadow-sm">
+                                Akun Pembeli
+                            </span>
+                            <Link
+                                href="/register/seller"
+                                className="flex-1 rounded-xl py-2 text-center text-xs font-medium text-muted-foreground transition hover:text-foreground"
+                            >
+                                Pemilik Toko / Seller
+                            </Link>
+                        </div>
+
                         <div className="mb-7 flex items-center justify-between gap-4">
                             <div>
                                 <p className="text-sm font-medium uppercase tracking-[0.22em] text-primary">Bergabung dengan Pasaraya</p>
@@ -244,6 +258,18 @@ export default function Register({ message = 'Silakan daftar', auth, errors = {}
                                 Masuk
                             </Link>
                         </p>
+
+                        <div className="mt-5 rounded-2xl border border-primary/20 bg-primary/5 p-4 text-center">
+                            <p className="text-xs text-muted-foreground">Ingin membuka toko dan mulai berjualan?</p>
+                            <Link
+                                href="/register/seller"
+                                className="mt-2 inline-flex items-center justify-center gap-2 rounded-xl bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground transition hover:bg-primary/90"
+                            >
+                                <Store className="size-4" />
+                                Daftar sebagai pemilik toko
+                                <ArrowRight className="size-4" />
+                            </Link>
+                        </div>
                     </div>
                 </section>
 
@@ -258,22 +284,22 @@ export default function Register({ message = 'Silakan daftar', auth, errors = {}
                             />
                             <div>
                                 <p className="text-xs font-semibold uppercase tracking-[0.22em] text-primary">Mengapa bergabung</p>
-                                <p className="text-sm text-muted-foreground">Jaringan perdagangan lokal yang lebih baik</p>
+                                <p className="text-sm text-muted-foreground">Jaringan belanja lokal terpercaya</p>
                             </div>
                         </div>
 
                         <div className="space-y-6">
                             <div className="space-y-4">
                                 <h1 className="max-w-lg text-4xl font-semibold tracking-tight text-foreground sm:text-5xl">
-                                    Bangun kepercayaan dan kembangkan bisnis lokal Anda.
+                                    Belanja kebutuhan harian dari UMKM lokal pilihan.
                                 </h1>
                                 <p className="max-w-lg text-base leading-7 text-muted-foreground">
-                                    {message}. Terhubung dengan pembeli di sekitar Anda, tingkatkan pesanan berulang, dan kelola perjalanan pelanggan dari satu tempat.
+                                    {message}. Dapatkan kemudahan belanja bahan segar, makanan, dan produk UMKM lokal favorit langsung dari pedagang sekitar Anda.
                                 </p>
                             </div>
 
                             <div className="space-y-4">
-                                {sellerBenefits.map((benefit) => (
+                                {buyerBenefits.map((benefit) => (
                                     <div key={benefit} className="flex items-start gap-3 rounded-2xl border border-border bg-background/80 p-3">
                                         <div className="mt-0.5 flex size-8 items-center justify-center rounded-xl bg-primary/10 text-primary">
                                             <Check className="size-4" />

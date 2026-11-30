@@ -146,6 +146,14 @@ export default function AdminNotifications({ notifications = [] }) {
                     ) : null}
 
                     <section className="space-y-4">
+                        {notifications.length === 0 ? (
+                            <div className="rounded-[28px] border border-dashed border-border bg-card p-10 text-center shadow-sm">
+                                <BellRing className="mx-auto size-8 text-muted-foreground" />
+                                <p className="mt-4 text-lg font-medium">Belum ada notifikasi</p>
+                                <p className="mt-1 text-sm text-muted-foreground">Notifikasi yang dikirim akan muncul di sini.</p>
+                            </div>
+                        ) : null}
+
                         {notifications.map((item) => (
                             <div key={`${item.id ?? item.title}-${item.target}`} className="rounded-[28px] border border-border bg-card p-5 shadow-sm">
                                 <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">

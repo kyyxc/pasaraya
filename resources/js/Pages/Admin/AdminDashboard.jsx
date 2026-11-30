@@ -1,6 +1,7 @@
 import { Link } from '@inertiajs/react';
 import {
     Activity,
+    ArrowDownRight,
     ArrowUpRight,
     BadgeCheck,
     CreditCard,
@@ -27,16 +28,11 @@ const statusTone = {
     Suspended: 'bg-rose-500/10 text-rose-700 ring-1 ring-rose-500/20 dark:text-rose-300',
 };
 
-const navItems = [
-    { label: 'Overview', href: '/admin/dashboard', active: true },
-    { label: 'Products', href: '/admin/products' },
-    { label: 'Users', href: '/admin/users' },
-    { label: 'Stores', href: '/admin/stores' },
-    { label: 'Transactions', href: '/admin/orders' },
-];
+const isNegativeChange = (change) => String(change ?? '').trim().startsWith('-');
 
 export default function AdminDashboard({
     stats = {},
+    statChanges = {},
     revenueChart = [],
     transactionChart = [],
     userGrowth = [],
@@ -49,18 +45,22 @@ export default function AdminDashboard({
     pendingVerifications = [],
 }) {
     const statCards = [
-        { title: 'Total Pengguna', value: stats.total_users ?? 0, icon: Users, change: '+12.4%' },
-        { title: 'Total Toko', value: stats.total_stores ?? 0, icon: Store, change: '+8.1%' },
-        { title: 'Total Produk', value: stats.total_products ?? 0, icon: Package, change: '+15.2%' },
-        { title: 'Total Transaksi', value: stats.total_transactions ?? 0, icon: ShoppingBag, change: '+9.8%' },
-        { title: 'Pendapatan Marketplace', value: formatCurrency(stats.total_revenue ?? 0), icon: DollarSign, change: '+18.6%' },
-        { title: 'GMV', value: formatCurrency(stats.total_gmv ?? 0), icon: CreditCard, change: '+11.7%' },
-        { title: 'Komisi Marketplace', value: formatCurrency(stats.total_commission ?? 0), icon: TrendingUp, change: '+10.3%' },
-        { title: 'Transaksi Berlangsung', value: stats.active_transactions ?? 0, icon: Activity, change: '+4.2%' },
+        { title: 'Total Pengguna', value: stats.total_users ?? 0, icon: Users, change: statChanges.total_users ?? '0%' },
+        { title: 'Total Toko', value: stats.total_stores ?? 0, icon: Store, change: statChanges.total_stores ?? '0%' },
+        { title: 'Total Produk', value: stats.total_products ?? 0, icon: Package, change: statChanges.total_products ?? '0%' },
+        { title: 'Total Transaksi', value: stats.total_transactions ?? 0, icon: ShoppingBag, change: statChanges.total_transactions ?? '0%' },
+        { title: 'Pendapatan Marketplace', value: formatCurrency(stats.total_revenue ?? 0), icon: DollarSign, change: statChanges.total_revenue ?? '0%' },
+        { title: 'GMV', value: formatCurrency(stats.total_gmv ?? 0), icon: CreditCard, change: statChanges.total_gmv ?? '0%' },
+        { title: 'Estimasi Komisi', value: formatCurrency(stats.total_commission ?? 0), icon: TrendingUp, change: statChanges.total_commission ?? '0%' },
+        { title: 'Transaksi Berlangsung', value: stats.active_transactions ?? 0, icon: Activity, change: statChanges.active_transactions ?? '0%' },
     ];
 
     const maxRevenue = Math.max(...revenueChart.map((item) => Number(item.value || 0)), 1);
     const maxTransactions = Math.max(...transactionChart.map((item) => Number(item.value || 0)), 1);
+    const maxBuyers = Math.max(...userGrowth.map((row) => Number(row.buyers || 0)), 1);
+    const maxSellers = Math.max(...userGrowth.map((row) => Number(row.sellers || 0)), 1);
+    const maxSellerGrowth = Math.max(...sellerGrowth.map((item) => Number(item.value || 0)), 1);
+    const maxOrderStatus = Math.max(...orderStatus.map((item) => Number(item.value || 0)), 1);
 
     return (
         <main className="min-h-screen bg-background text-foreground">
@@ -97,8 +97,8 @@ export default function AdminDashboard({
                                         <Icon className="size-5" />
                                     </div>
                                 </div>
-                                <div className="mt-4 inline-flex items-center gap-1 rounded-full bg-emerald-500/10 px-2 py-1 text-xs font-medium text-emerald-700 dark:text-emerald-300">
-                                    <ArrowUpRight className="size-3" />
+                                <div className={`mt-4 inline-flex items-center gap-1 rounded-full px-2 py-1 text-xs font-medium ${isNegativeChange(change) ? 'bg-rose-500/10 text-rose-700 dark:text-rose-300' : 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'}`}>
+                                    {isNegativeChange(change) ? <ArrowDownRight className="size-3" /> : <ArrowUpRight className="size-3" />}
                                     {change}
                                 </div>
                             </div>
@@ -166,10 +166,10 @@ export default function AdminDashboard({
                                         </div>
                                         <div className="flex gap-2">
                                             <div className="h-2 flex-1 rounded-full bg-primary/15">
-                                                <div className="h-2 rounded-full bg-primary" style={{ width: `${Math.min((row.buyers / 800) * 100, 100)}%` }} />
+                                                <div className="h-2 rounded-full bg-primary" style={{ width: `${Math.min((row.buyers / maxBuyers) * 100, 100)}%` }} />
                                             </div>
                                             <div className="h-2 flex-1 rounded-full bg-amber-500/20">
-                                                <div className="h-2 rounded-full bg-amber-500" style={{ width: `${Math.min((row.sellers / 180) * 100, 100)}%` }} />
+                                                <div className="h-2 rounded-full bg-amber-500" style={{ width: `${Math.min((row.sellers / maxSellers) * 100, 100)}%` }} />
                                             </div>
                                         </div>
                                     </div>
@@ -186,7 +186,7 @@ export default function AdminDashboard({
                                         <div className="flex h-44 w-full items-end">
                                             <div
                                                 className="w-full rounded-t-2xl bg-gradient-to-t from-amber-500 to-yellow-300"
-                                                style={{ height: `${(item.value / 140) * 100}%` }}
+                                                style={{ height: `${(Number(item.value || 0) / maxSellerGrowth) * 100}%` }}
                                             />
                                         </div>
                                         <span className="text-xs text-muted-foreground">{item.month}</span>
@@ -215,7 +215,7 @@ export default function AdminDashboard({
                                         <div className="h-2.5 rounded-full bg-muted">
                                             <div
                                                 className="h-2.5 rounded-full"
-                                                style={{ width: `${(item.value / 420) * 100}%`, backgroundColor: item.color }}
+                                                style={{ width: `${(Number(item.value || 0) / maxOrderStatus) * 100}%`, backgroundColor: item.color }}
                                             />
                                         </div>
                                     </div>

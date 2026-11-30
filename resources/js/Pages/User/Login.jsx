@@ -8,6 +8,7 @@ import {
     Mail,
     ShieldCheck,
     Sparkles,
+    Store,
 } from 'lucide-react';
 import { Button } from '../../components/ui/button';
 import { useState } from 'react';
@@ -231,9 +232,21 @@ export default function Login({ message = 'Silakan masuk', auth, errors = {} }) 
                         <p className="mt-6 text-center text-sm text-muted-foreground">
                             Baru di Pasaraya?{' '}
                             <Link href="/register" className="font-semibold text-primary hover:underline">
-                                Buat akun
+                                Buat akun pembeli
                             </Link>
                         </p>
+
+                        <div className="mt-5 rounded-2xl border border-primary/20 bg-primary/5 p-4 text-center">
+                            <p className="text-xs text-muted-foreground">Ingin membuka toko dan mulai berjualan?</p>
+                            <Link
+                                href="/register/seller"
+                                className="mt-2 inline-flex items-center justify-center gap-2 rounded-xl bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground transition hover:bg-primary/90"
+                            >
+                                <Store className="size-4" />
+                                Daftar sebagai pemilik toko
+                                <ArrowRight className="size-4" />
+                            </Link>
+                        </div>
                     </div>
                 </section>
             </div>

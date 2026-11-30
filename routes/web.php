@@ -2,6 +2,8 @@
 
 use App\Http\Controllers\AdminController;
 use App\Http\Controllers\AuthController;
+use App\Http\Controllers\BuyerOrderController;
+use App\Http\Controllers\CheckoutController;
 use App\Http\Controllers\MarketplaceController;
 use App\Http\Controllers\SellerController;
 use App\Models\Notification;
@@ -22,12 +24,6 @@ Route::middleware('redirect.non.buyer')->group(function () {
     })->name('sell');
 
     Route::get('/deals', [MarketplaceController::class, 'deals'])->name('deals');
-
-    Route::get('/cart', function () {
-        return Inertia::render('Cart', [
-            'message' => 'Keranjang Anda',
-        ]);
-    })->name('cart');
 });
 
 Route::middleware('guest')->group(function () {
@@ -35,6 +31,10 @@ Route::middleware('guest')->group(function () {
     Route::post('/login', [AuthController::class, 'login'])->name('login.store');
     Route::get('/register', [AuthController::class, 'showRegister'])->name('register');
     Route::post('/register', [AuthController::class, 'register'])->name('register.store');
+    Route::get('/register/seller', [AuthController::class, 'showSellerRegister'])->name('register.seller');
+    Route::post('/register/seller', [AuthController::class, 'registerSeller'])->name('register.seller.store');
+    Route::get('/seller/register', [AuthController::class, 'showSellerRegister']);
+    Route::post('/seller/register', [AuthController::class, 'registerSeller']);
     Route::get('/auth/google/redirect', [AuthController::class, 'redirectToGoogle'])->name('auth.google.redirect');
     Route::get('/auth/google/callback', [AuthController::class, 'handleGoogleCallback'])->name('auth.google.callback');
 });
@@ -85,6 +85,17 @@ Route::middleware(['auth', 'role:admin'])->prefix('admin')->name('admin.')->grou
 });
 
 Route::middleware(['auth', 'redirect.non.buyer'])->group(function () {
+    Route::get('/checkout', [CheckoutController::class, 'index'])->name('checkout.index');
+    Route::post('/checkout', [CheckoutController::class, 'store'])->name('checkout.store');
+    Route::get('/orders', [BuyerOrderController::class, 'index'])->name('orders.index');
+    Route::get('/orders/{order}', [BuyerOrderController::class, 'show'])->name('orders.show');
+
+    Route::get('/cart', function () {
+        return Inertia::render('Cart', [
+            'message' => 'Keranjang Anda',
+        ]);
+    })->name('cart');
+
     Route::get('/chat', [MarketplaceController::class, 'chat'])->name('chat');
 
     Route::get('/profile', function (Request $request) {

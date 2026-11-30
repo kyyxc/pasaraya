@@ -1,5 +1,5 @@
 import { Link } from '@inertiajs/react';
-import { AlertTriangle, ArrowUpRight, Download, ShieldAlert } from 'lucide-react';
+import { AlertTriangle, ArrowDownRight, ArrowUpRight, Download, ShieldAlert } from 'lucide-react';
 import AdminSidebar from '../../components/admin-sidebar';
 
 const formatCurrency = (amount) =>
@@ -9,8 +9,21 @@ const formatCurrency = (amount) =>
         maximumFractionDigits: 0,
     }).format(Number(amount || 0));
 
-export default function AdminReports({ summary = {}, periods = [], filters = [], performance = [], topProducts = [], alerts = [] }) {
+const ChangeBadge = ({ change }) => {
+    const value = change ?? '0%';
+    const isNegative = String(value).trim().startsWith('-');
+
+    return (
+        <p className={`mt-2 inline-flex items-center gap-1 text-xs font-medium ${isNegative ? 'text-rose-600 dark:text-rose-400' : 'text-emerald-600 dark:text-emerald-400'}`}>
+            {isNegative ? <ArrowDownRight className="size-3" /> : <ArrowUpRight className="size-3" />}
+            {value}
+        </p>
+    );
+};
+
+export default function AdminReports({ summary = {}, periods = [], filters = [], performance = [], topProducts = [], alerts = [], priorities = [] }) {
     const maxSales = Math.max(...performance.map((item) => Number(item.sales || 0)), 1);
+    const statChanges = summary.stat_changes ?? {};
 
     return (
         <main className="min-h-screen bg-background text-foreground">
@@ -59,22 +72,22 @@ export default function AdminReports({ summary = {}, periods = [], filters = [],
                         <div className="rounded-[28px] border border-border bg-card p-5 shadow-sm">
                             <p className="text-sm text-muted-foreground">Total Penjualan</p>
                             <p className="mt-3 text-2xl font-semibold">{formatCurrency(summary.sales ?? 0)}</p>
-                            <p className="mt-2 inline-flex items-center gap-1 text-xs font-medium text-emerald-600 dark:text-emerald-400"><ArrowUpRight className="size-3" /> +14.2%</p>
+                            <ChangeBadge change={statChanges.sales} />
                         </div>
                         <div className="rounded-[28px] border border-border bg-card p-5 shadow-sm">
-                            <p className="text-sm text-muted-foreground">PendapatanMarketplace</p>
+                            <p className="text-sm text-muted-foreground">Pendapatan Marketplace</p>
                             <p className="mt-3 text-2xl font-semibold">{formatCurrency(summary.revenue ?? 0)}</p>
-                            <p className="mt-2 inline-flex items-center gap-1 text-xs font-medium text-emerald-600 dark:text-emerald-400"><ArrowUpRight className="size-3" /> +9.8%</p>
+                            <ChangeBadge change={statChanges.revenue} />
                         </div>
                         <div className="rounded-[28px] border border-border bg-card p-5 shadow-sm">
-                            <p className="text-sm text-muted-foreground">Komisi</p>
+                            <p className="text-sm text-muted-foreground">Estimasi Komisi</p>
                             <p className="mt-3 text-2xl font-semibold">{formatCurrency(summary.commission ?? 0)}</p>
-                            <p className="mt-2 inline-flex items-center gap-1 text-xs font-medium text-emerald-600 dark:text-emerald-400"><ArrowUpRight className="size-3" /> +6.1%</p>
+                            <ChangeBadge change={statChanges.commission} />
                         </div>
                         <div className="rounded-[28px] border border-border bg-card p-5 shadow-sm">
                             <p className="text-sm text-muted-foreground">Pengguna Baru</p>
                             <p className="mt-3 text-2xl font-semibold">{summary.new_users ?? 0}</p>
-                            <p className="mt-2 inline-flex items-center gap-1 text-xs font-medium text-emerald-600 dark:text-emerald-400"><ArrowUpRight className="size-3" /> +12.4%</p>
+                            <ChangeBadge change={statChanges.new_users} />
                         </div>
                     </section>
 
@@ -154,9 +167,13 @@ export default function AdminReports({ summary = {}, periods = [], filters = [],
                             <h2 className="text-xl font-semibold">Prioritas penanganan</h2>
                         </div>
                         <div className="mt-5 space-y-3 text-sm text-muted-foreground">
-                            <p>1. Produk melanggar kebijakan dan perlu review cepat.</p>
-                            <p>2. Pengiriman tertunda dari seller tertentu.</p>
-                            <p>3. Laporan akun yang mencurigakan dan sering bermasalah.</p>
+                            {priorities.length === 0 ? (
+                                <p>Tidak ada prioritas penanganan saat ini.</p>
+                            ) : (
+                                priorities.map((priority, index) => (
+                                    <p key={priority.title}>{index + 1}. {priority.title} — {priority.detail}</p>
+                                ))
+                            )}
                         </div>
                     </section>
                 </div>

@@ -15,7 +15,7 @@ import {
     Warehouse,
     X,
 } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import AdminSidebar from '../../components/admin-sidebar';
 import ConfirmDialog from '../../components/confirm-dialog';
 
@@ -30,6 +30,16 @@ const statusColor = {
     Active: 'bg-emerald-500/10 text-emerald-700 ring-1 ring-emerald-500/20 dark:text-emerald-300',
     'Low Stock': 'bg-amber-500/10 text-amber-700 ring-1 ring-amber-500/20 dark:text-amber-300',
     'Out of Stock': 'bg-rose-500/10 text-rose-700 ring-1 ring-rose-500/20 dark:text-rose-300',
+};
+
+const PLACEHOLDER_IMAGE = '/images/producs/image_1.webp';
+
+const getProductImages = (product) => {
+    const images = Array.isArray(product?.images)
+        ? product.images.map((image) => (typeof image === 'string' ? image : image?.image)).filter(Boolean)
+        : [];
+
+    return images.length > 0 ? images : (product?.image ? [product.image] : []);
 };
 
 const defaultForm = {
@@ -54,11 +64,27 @@ export default function AdminProducts({ stats = {}, categories = [], categoryOpt
     const [isDeleting, setIsDeleting] = useState(false);
     const [errors, setErrors] = useState({});
     const [toast, setToast] = useState(null);
+    const [imagePreview, setImagePreview] = useState(null);
+
+    useEffect(() => {
+        if (!form.image) {
+            setImagePreview(null);
+            return;
+        }
+
+        const url = URL.createObjectURL(form.image);
+        setImagePreview(url);
+
+        return () => URL.revokeObjectURL(url);
+    }, [form.image]);
 
     const formCategoryOptions = useMemo(
         () => (Array.isArray(categoryOptions) ? categoryOptions : []),
         [categoryOptions],
     );
+
+    const editImage = imagePreview || getProductImages(editingProduct)[0] || PLACEHOLDER_IMAGE;
+    const viewImages = getProductImages(viewProduct);
 
     const openCreateModal = () => {
         setEditingProduct(null);
@@ -289,12 +315,27 @@ export default function AdminProducts({ stats = {}, categories = [], categoryOpt
                                 </div>
                                 <div>
                                     <label className="mb-1 block text-sm font-medium">Gambar Produk</label>
-                                    <input
-                                        type="file"
-                                        accept="image/*"
-                                        onChange={(event) => setForm((current) => ({ ...current, image: event.target.files?.[0] ?? null }))}
-                                        className="w-full rounded-xl border border-border bg-background px-3 py-2.5 text-sm text-foreground file:mr-3 file:rounded-full file:border-0 file:bg-primary file:px-3 file:py-1.5 file:text-sm file:font-medium file:text-primary-foreground"
-                                    />
+                                    <div className="flex items-start gap-4">
+                                        <div className="size-24 shrink-0 overflow-hidden rounded-2xl border border-border bg-muted">
+                                            <img src={editImage} alt="Pratinjau gambar produk" className="size-full object-cover" />
+                                        </div>
+                                        <div className="min-w-0 flex-1">
+                                            <input
+                                                type="file"
+                                                accept="image/*"
+                                                onChange={(event) => setForm((current) => ({ ...current, image: event.target.files?.[0] ?? null }))}
+                                                className="w-full rounded-xl border border-border bg-background px-3 py-2.5 text-sm text-foreground file:mr-3 file:rounded-full file:border-0 file:bg-primary file:px-3 file:py-1.5 file:text-sm file:font-medium file:text-primary-foreground"
+                                            />
+                                            <p className="mt-2 text-xs text-muted-foreground">
+                                                {form.image
+                                                    ? 'Gambar baru akan menggantikan gambar saat ini.'
+                                                    : editingProduct
+                                                        ? 'Biarkan kosong untuk mempertahankan gambar saat ini.'
+                                                        : 'Pilih gambar untuk produk baru.'}
+                                            </p>
+                                            {errors.image ? <p className="mt-1 text-xs text-red-500">{errors.image}</p> : null}
+                                        </div>
+                                    </div>
                                 </div>
                             </div>
 
@@ -313,7 +354,7 @@ export default function AdminProducts({ stats = {}, categories = [], categoryOpt
 
             {viewProduct ? (
                 <div className="fixed inset-0 z-40 flex items-center justify-center bg-slate-950/50 p-4">
-                    <div className="w-full max-w-xl rounded-[28px] border border-border bg-card p-6 shadow-xl">
+                    <div className="max-h-[90vh] w-full max-w-xl overflow-y-auto rounded-[28px] border border-border bg-card p-6 shadow-xl">
                         <div className="flex items-center justify-between gap-4">
                             <h2 className="text-2xl font-semibold">Detail Produk</h2>
                             <button type="button" onClick={() => setViewProduct(null)} className="rounded-full border border-border bg-background p-2 text-muted-foreground hover:text-foreground">
@@ -332,6 +373,40 @@ export default function AdminProducts({ stats = {}, categories = [], categoryOpt
                                         {viewProduct.status}
                                     </span>
                                 </div>
+                            </div>
+
+                            <div className="rounded-2xl border border-border bg-background p-4">
+                                <div className="flex items-center justify-between gap-3">
+                                    <p className="text-sm text-muted-foreground">Foto Produk</p>
+                                    <span className="text-xs text-muted-foreground">{viewImages.length} foto</span>
+                                </div>
+                                {viewImages.length > 0 ? (
+                                    <>
+                                        <div className="mt-3 overflow-hidden rounded-2xl border border-border bg-muted">
+                                            <img
+                                                src={viewImages[0]}
+                                                alt={viewProduct.name || 'Foto produk'}
+                                                className="h-56 w-full object-cover"
+                                            />
+                                        </div>
+                                        {viewImages.length > 1 ? (
+                                            <div className="mt-3 flex flex-wrap gap-2">
+                                                {viewImages.map((image, index) => (
+                                                    <img
+                                                        key={`${image}-${index}`}
+                                                        src={image}
+                                                        alt={`Foto ${index + 1} ${viewProduct.name || 'produk'}`}
+                                                        className="size-16 rounded-xl border border-border bg-muted object-cover"
+                                                    />
+                                                ))}
+                                            </div>
+                                        ) : null}
+                                    </>
+                                ) : (
+                                    <div className="mt-3 flex h-40 items-center justify-center rounded-2xl border border-dashed border-border bg-background text-sm text-muted-foreground">
+                                        Produk ini belum memiliki foto.
+                                    </div>
+                                )}
                             </div>
 
                             <div className="grid gap-4 md:grid-cols-2">

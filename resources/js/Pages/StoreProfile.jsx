@@ -1,6 +1,6 @@
-import { Link } from '@inertiajs/react';
+import { Link, router } from '@inertiajs/react';
 import { ArrowRight, MapPin, MessageCircle, Send, ShoppingCart, Star, Store as StoreIcon } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import ProfileMenu from '../components/profile-menu';
 import { Button } from '../components/ui/button';
 import { addProductToCart, getCartCount } from '../lib/cart';
@@ -32,15 +32,36 @@ export default function StoreProfile({ auth, store = null, products = [], chat_m
     const user = auth?.user;
     const [messages, setMessages] = useState(Array.isArray(chat_messages) ? chat_messages : []);
     const [draft, setDraft] = useState('');
-    const [cartCount, setCartCount] = useState(() => getCartCount());
+    const [cartCount, setCartCount] = useState(() => (user ? getCartCount(user.id) : 0));
+
+    useEffect(() => {
+        const syncCart = () => setCartCount(user ? getCartCount(user.id) : 0);
+        syncCart();
+        window.addEventListener('storage', syncCart);
+        window.addEventListener('cart-updated', syncCart);
+        return () => {
+            window.removeEventListener('storage', syncCart);
+            window.removeEventListener('cart-updated', syncCart);
+        };
+    }, [user]);
 
     const handleAddToCart = (product) => {
-        const nextItems = addProductToCart(product);
+        if (!user) {
+            router.visit('/login');
+            return;
+        }
+
+        const nextItems = addProductToCart(product, user.id);
         setCartCount(nextItems.reduce((total, item) => total + Number(item.qty || 0), 0));
     };
 
     const handleSendMessage = (event) => {
         event.preventDefault();
+
+        if (!user) {
+            router.visit('/login');
+            return;
+        }
 
         const trimmed = draft.trim();
         if (!trimmed) {
@@ -80,14 +101,16 @@ export default function StoreProfile({ auth, store = null, products = [], chat_m
 
                     <div className="flex items-center gap-2 sm:gap-3">
                         <Link
-                            href="/cart"
+                            href={user ? '/cart' : '/login'}
                             className="inline-flex items-center rounded-full border border-border bg-background px-2.5 py-2 text-sm font-medium text-foreground transition hover:border-primary/30 hover:text-primary"
                         >
                             <ShoppingCart className="size-4" />
                             <span className="ml-2 hidden sm:inline">Keranjang</span>
-                            <span className="ml-2 inline-flex size-5 items-center justify-center rounded-full bg-primary text-[10px] font-semibold text-primary-foreground">
-                                {cartCount}
-                            </span>
+                            {user && cartCount > 0 ? (
+                                <span className="ml-2 inline-flex size-5 items-center justify-center rounded-full bg-primary text-[10px] font-semibold text-primary-foreground">
+                                    {cartCount}
+                                </span>
+                            ) : null}
                         </Link>
                         <ProfileMenu user={user} />
                     </div>

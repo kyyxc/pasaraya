@@ -1,12 +1,42 @@
 export const CART_STORAGE_KEY = 'pasaraya_cart';
 
-export function getCartItems() {
+export function getCartStorageKey(userId) {
+    if (userId) {
+        return `pasaraya_cart_${userId}`;
+    }
+    return null;
+}
+
+export function clearGuestCart() {
     if (typeof window === 'undefined') {
+        return;
+    }
+    try {
+        window.localStorage.removeItem(CART_STORAGE_KEY);
+    } catch {
+        // Ignore storage errors
+    }
+}
+
+export function getCartItems(userId) {
+    if (typeof window === 'undefined' || !userId) {
         return [];
     }
 
     try {
-        const raw = window.localStorage.getItem(CART_STORAGE_KEY);
+        const key = getCartStorageKey(userId);
+        let raw = window.localStorage.getItem(key);
+
+        // If user-specific key is not set yet, check legacy storage key once
+        if (!raw) {
+            const legacyRaw = window.localStorage.getItem(CART_STORAGE_KEY);
+            if (legacyRaw) {
+                window.localStorage.setItem(key, legacyRaw);
+                window.localStorage.removeItem(CART_STORAGE_KEY);
+                raw = legacyRaw;
+            }
+        }
+
         const parsed = raw ? JSON.parse(raw) : [];
         return Array.isArray(parsed) ? parsed : [];
     } catch {
@@ -14,26 +44,41 @@ export function getCartItems() {
     }
 }
 
-export function saveCartItems(items) {
-    if (typeof window === 'undefined') {
+export function saveCartItems(items, userId) {
+    if (typeof window === 'undefined' || !userId) {
         return;
     }
 
-    window.localStorage.setItem(CART_STORAGE_KEY, JSON.stringify(items));
+    try {
+        const key = getCartStorageKey(userId);
+        window.localStorage.setItem(key, JSON.stringify(items));
+        // Dispatch storage event manually for same-window updates
+        window.dispatchEvent(new Event('cart-updated'));
+    } catch {
+        // Ignore storage errors
+    }
 }
 
-export function getCartCount() {
-    return getCartItems().reduce((total, item) => total + Number(item.qty || 0), 0);
+export function getCartCount(userId) {
+    if (!userId) {
+        return 0;
+    }
+    return getCartItems(userId).reduce((total, item) => total + Number(item.qty || 0), 0);
 }
 
-export function addProductToCart(product) {
-    const items = getCartItems();
+export function addProductToCart(product, userId) {
+    if (!userId) {
+        return [];
+    }
+
+    const items = getCartItems(userId);
     const productId = Number(product?.id ?? 0);
     const existingIndex = items.findIndex((item) => Number(item.id) === productId);
 
     if (existingIndex >= 0) {
         items[existingIndex] = {
             ...items[existingIndex],
+            store_slug: product?.store_slug ?? items[existingIndex].store_slug,
             qty: Number(items[existingIndex].qty || 0) + 1,
         };
     } else {
@@ -41,27 +86,36 @@ export function addProductToCart(product) {
             id: productId,
             name: product?.name ?? 'Produk',
             seller: product?.seller ?? product?.store_name ?? 'Pasaraya',
+            store_slug: product?.store_slug ?? null,
             price: Number(product?.price ?? 0),
             image: product?.image ?? product?.images?.[0]?.image ?? '/images/producs/image_1.webp',
             qty: 1,
         });
     }
 
-    saveCartItems(items);
+    saveCartItems(items, userId);
     return items;
 }
 
-export function updateCartItemQuantity(productId, nextQty) {
-    const items = getCartItems()
+export function updateCartItemQuantity(productId, nextQty, userId) {
+    if (!userId) {
+        return [];
+    }
+
+    const items = getCartItems(userId)
         .map((item) => (Number(item.id) === Number(productId) ? { ...item, qty: Math.max(1, Number(nextQty) || 1) } : item))
         .filter((item) => Number(item.qty) > 0);
 
-    saveCartItems(items);
+    saveCartItems(items, userId);
     return items;
 }
 
-export function removeCartItem(productId) {
-    const items = getCartItems().filter((item) => Number(item.id) !== Number(productId));
-    saveCartItems(items);
+export function removeCartItem(productId, userId) {
+    if (!userId) {
+        return [];
+    }
+
+    const items = getCartItems(userId).filter((item) => Number(item.id) !== Number(productId));
+    saveCartItems(items, userId);
     return items;
 }

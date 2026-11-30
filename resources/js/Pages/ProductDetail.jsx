@@ -1,6 +1,8 @@
-import { Link } from '@inertiajs/react';
-import { ArrowLeft, MapPin, ShieldCheck, ShoppingCart, Star } from 'lucide-react';
+import { Link, router } from '@inertiajs/react';
+import { ArrowLeft, ArrowUpRight, MapPin, ShieldCheck, ShoppingCart, Star, Store } from 'lucide-react';
 import { useEffect, useState } from 'react';
+import ProfileMenu from '../components/profile-menu';
+import SellerLink from '../components/seller-link';
 import { addProductToCart, getCartCount } from '../lib/cart';
 
 const formatPrice = (amount) =>
@@ -10,18 +12,28 @@ const formatPrice = (amount) =>
         maximumFractionDigits: 0,
     }).format(Number(amount || 0));
 
-export default function ProductDetail({ product, related_products = [] }) {
-    const [cartCount, setCartCount] = useState(() => getCartCount());
+export default function ProductDetail({ product, related_products = [], auth }) {
+    const user = auth?.user;
+    const [cartCount, setCartCount] = useState(() => (user ? getCartCount(user.id) : 0));
 
     useEffect(() => {
-        const syncCart = () => setCartCount(getCartCount());
+        const syncCart = () => setCartCount(user ? getCartCount(user.id) : 0);
         syncCart();
         window.addEventListener('storage', syncCart);
-        return () => window.removeEventListener('storage', syncCart);
-    }, []);
+        window.addEventListener('cart-updated', syncCart);
+        return () => {
+            window.removeEventListener('storage', syncCart);
+            window.removeEventListener('cart-updated', syncCart);
+        };
+    }, [user]);
 
     const handleAddToCart = () => {
-        const nextItems = addProductToCart(product);
+        if (!user) {
+            router.visit('/login');
+            return;
+        }
+
+        const nextItems = addProductToCart(product, user.id);
         setCartCount(nextItems.reduce((total, item) => total + Number(item.qty || 0), 0));
     };
 
@@ -58,13 +70,18 @@ export default function ProductDetail({ product, related_products = [] }) {
                         <Link href="/categories">Kategori</Link>
                         <Link href="/sell">Jual</Link>
                     </nav>
-                    <Link href="/cart" className="inline-flex items-center gap-2 rounded-full border border-border bg-background px-3 py-2 text-sm font-medium text-foreground">
-                        <ShoppingCart className="size-4" />
-                        Keranjang
-                        <span className="inline-flex min-w-5 items-center justify-center rounded-full bg-primary px-1.5 py-0.5 text-[10px] font-semibold text-primary-foreground">
-                            {cartCount}
-                        </span>
-                    </Link>
+                    <div className="flex items-center gap-2 sm:gap-3">
+                        <Link href={user ? '/cart' : '/login'} className="inline-flex items-center gap-2 rounded-full border border-border bg-background px-3 py-2 text-sm font-medium text-foreground transition hover:border-primary/30 hover:text-primary">
+                            <ShoppingCart className="size-4" />
+                            <span className="hidden sm:inline">Keranjang</span>
+                            {user && cartCount > 0 ? (
+                                <span className="inline-flex min-w-5 items-center justify-center rounded-full bg-primary px-1.5 py-0.5 text-[10px] font-semibold text-primary-foreground">
+                                    {cartCount}
+                                </span>
+                            ) : null}
+                        </Link>
+                        <ProfileMenu user={user} />
+                    </div>
                 </div>
             </header>
 
@@ -136,8 +153,24 @@ export default function ProductDetail({ product, related_products = [] }) {
                                 <ShieldCheck className="size-4 text-primary" />
                                 Informasi penjual
                             </div>
-                            <p className="mt-3 text-lg font-semibold text-foreground">{product.seller}</p>
+                            <div className="mt-3 flex items-center gap-2">
+                                <Store className="size-4 text-primary" />
+                                <SellerLink
+                                    storeSlug={product.store_slug}
+                                    seller={product.seller}
+                                    className="text-lg font-semibold text-foreground transition hover:text-primary"
+                                />
+                            </div>
                             <p className="mt-1 text-sm text-muted-foreground">{product.category_name || 'Pilihan marketplace lokal'}</p>
+                            {product.store_slug ? (
+                                <SellerLink
+                                    storeSlug={product.store_slug}
+                                    className="mt-3 inline-flex items-center gap-1.5 text-sm font-medium text-primary hover:underline"
+                                >
+                                    Lihat profil toko
+                                    <ArrowUpRight className="size-3.5" />
+                                </SellerLink>
+                            ) : null}
                         </div>
 
                         <div className="mt-8">
@@ -166,7 +199,11 @@ export default function ProductDetail({ product, related_products = [] }) {
                                     <Link href={`/products/${item.id}`} className="text-lg font-semibold text-foreground hover:text-primary">
                                         {item.name}
                                     </Link>
-                                    <p className="mt-2 text-sm text-muted-foreground">{item.seller}</p>
+                                    <SellerLink
+                                        storeSlug={item.store_slug}
+                                        seller={item.seller}
+                                        className="mt-2 block text-sm text-muted-foreground transition hover:text-primary"
+                                    />
                                     <div className="mt-3 flex items-center justify-between">
                                         <p className="text-base font-semibold text-foreground">{formatPrice(item.price)}</p>
                                         <Link href={`/products/${item.id}`} className="text-sm font-medium text-primary hover:underline">Lihat</Link>

@@ -65,7 +65,7 @@ export default function Sell({ message = 'Mulai jualan', auth }) {
                         >
                             {mobileMenuOpen ? <X className="size-4" /> : <Menu className="size-4" />}
                         </Button>
-                        <Link href="/cart" className="inline-flex items-center rounded-full border border-border bg-background px-2.5 py-2 text-sm font-medium text-foreground transition hover:border-primary/30 hover:text-primary">
+                        <Link href={user ? '/cart' : '/login'} className="inline-flex items-center rounded-full border border-border bg-background px-2.5 py-2 text-sm font-medium text-foreground transition hover:border-primary/30 hover:text-primary">
                             <ShoppingCart className="size-4" />
                             <span className="ml-2 hidden sm:inline">Keranjang</span>
                         </Link>
@@ -99,7 +99,7 @@ export default function Sell({ message = 'Mulai jualan', auth }) {
                         </p>
 
                         <div className="mt-6 flex flex-wrap gap-3">
-                            <Link href="/register" className="inline-flex items-center gap-2 rounded-full bg-primary px-5 py-2.5 text-sm font-medium text-primary-foreground transition hover:bg-primary/90">
+                            <Link href="/register/seller" className="inline-flex items-center gap-2 rounded-full bg-primary px-5 py-2.5 text-sm font-medium text-primary-foreground transition hover:bg-primary/90">
                                 Buka tokoku
                                 <ArrowRight className="size-4" />
                             </Link>

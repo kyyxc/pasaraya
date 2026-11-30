@@ -12,15 +12,22 @@ class Payment extends Model
         'method',
         'provider',
         'transaction_reference',
+        'reference',
         'amount',
+        'platform_fee_amount',
+        'seller_amount',
         'status',
         'paid_at',
     ];
 
     protected $casts = [
         'amount' => 'decimal:2',
+        'platform_fee_amount' => 'decimal:2',
+        'seller_amount' => 'decimal:2',
         'paid_at' => 'datetime',
     ];
+
+    public const PROVIDER_MANUAL = 'manual';
 
     public const METHOD_BANK_TRANSFER = 'bank_transfer';
 

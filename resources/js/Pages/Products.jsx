@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import ProfileMenu from '../components/profile-menu';
+import SellerLink from '../components/seller-link';
 import { Button } from '../components/ui/button';
 import { addProductToCart, getCartCount, getCartItems } from '../lib/cart';
 
@@ -84,12 +85,11 @@ function ProductCard({ product, isAdded, isSaved, onAddToCart, onToggleSave }) {
 
                 <div className="flex items-center justify-between gap-2 text-sm text-muted-foreground">
                     <div>
-                        <Link
-                            href={product.store_slug ? `/stores/${product.store_slug}` : '/products'}
+                        <SellerLink
+                            storeSlug={product.store_slug}
+                            seller={product.seller}
                             className="font-medium text-foreground transition hover:text-primary"
-                        >
-                            {product.seller}
-                        </Link>
+                        />
                         <div className="mt-1 flex items-center gap-1">
                             <MapPin className="size-3.5" />
                             {product.city || 'Pasar Lokal'}
@@ -147,17 +147,21 @@ export default function Products({
 }) {
     const user = auth?.user;
     const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
-    const [cartCount, setCartCount] = useState(() => getCartCount());
+    const [cartCount, setCartCount] = useState(() => (user ? getCartCount(user.id) : 0));
     const [addedProductId, setAddedProductId] = useState(null);
     const [savedProductIds, setSavedProductIds] = useState([]);
 
     useEffect(() => {
-        const updateCount = () => setCartCount(getCartCount());
+        const updateCount = () => setCartCount(user ? getCartCount(user.id) : 0);
         updateCount();
 
         window.addEventListener('storage', updateCount);
-        return () => window.removeEventListener('storage', updateCount);
-    }, []);
+        window.addEventListener('cart-updated', updateCount);
+        return () => {
+            window.removeEventListener('storage', updateCount);
+            window.removeEventListener('cart-updated', updateCount);
+        };
+    }, [user]);
 
     const categories = useMemo(() => [{ id: 'all', name: 'Semua', slug: 'all', items: productList.length ?? 0 }, ...categoryList], [categoryList, productList.length]);
     const currentCategory = filters.category || 'all';
@@ -190,7 +194,12 @@ export default function Products({
     };
 
     const handleAddToCart = (product) => {
-        const nextItems = addProductToCart(product);
+        if (!user) {
+            router.visit('/login');
+            return;
+        }
+
+        const nextItems = addProductToCart(product, user.id);
         const nextCount = nextItems.reduce((total, item) => total + Number(item.qty || 0), 0);
         setCartCount(nextCount);
         setAddedProductId(Number(product.id));
@@ -198,6 +207,11 @@ export default function Products({
     };
 
     const handleToggleSave = (productId) => {
+        if (!user) {
+            router.visit('/login');
+            return;
+        }
+
         setSavedProductIds((currentIds) =>
             currentIds.includes(productId)
                 ? currentIds.filter((id) => id !== productId)
@@ -250,12 +264,14 @@ export default function Products({
                         >
                             {mobileFiltersOpen ? <X className="size-4" /> : <Menu className="size-4" />}
                         </Button>
-                        <Link href="/cart" className="inline-flex items-center rounded-full border border-border bg-background px-2.5 py-2 text-sm font-medium text-foreground transition hover:border-primary/30 hover:text-primary">
+                        <Link href={user ? '/cart' : '/login'} className="inline-flex items-center rounded-full border border-border bg-background px-2.5 py-2 text-sm font-medium text-foreground transition hover:border-primary/30 hover:text-primary">
                             <ShoppingCart className="size-4" />
                             <span className="ml-2 hidden sm:inline">Keranjang</span>
-                            <span className="ml-2 inline-flex size-5 items-center justify-center rounded-full bg-primary text-[10px] font-semibold text-primary-foreground">
-                                {cartCount}
-                            </span>
+                            {user && cartCount > 0 ? (
+                                <span className="ml-2 inline-flex size-5 items-center justify-center rounded-full bg-primary text-[10px] font-semibold text-primary-foreground">
+                                    {cartCount}
+                                </span>
+                            ) : null}
                         </Link>
                         <ProfileMenu user={user} />
                     </div>

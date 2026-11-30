@@ -12,9 +12,9 @@ const formatCurrency = (amount) =>
 export default function AdminRevenue({ totals = {}, payments = [], commissionRules = [] }) {
     const statCards = [
         { label: 'Total GMV', value: formatCurrency(totals.gmv ?? 0), icon: DollarSign },
-        { label: 'Marketplace Revenue', value: formatCurrency(totals.marketplace_revenue ?? 0), icon: Landmark },
-        { label: 'Platform Commission', value: formatCurrency(totals.platform_commission ?? 0), icon: CreditCard },
-        { label: 'Pending Payout', value: formatCurrency(totals.pending_payout ?? 0), icon: ShieldCheck },
+        { label: 'Pendapatan Marketplace', value: formatCurrency(totals.marketplace_revenue ?? 0), icon: Landmark },
+        { label: 'Estimasi Komisi', value: formatCurrency(totals.platform_commission ?? 0), icon: CreditCard },
+        { label: 'Pembayaran Tertunda', value: formatCurrency(totals.pending_payout ?? 0), icon: ShieldCheck },
     ];
 
     return (

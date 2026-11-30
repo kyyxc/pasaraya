@@ -6,7 +6,7 @@ use App\Models\Category;
 use App\Models\Order;
 use App\Models\OrderItem;
 use App\Models\Payment;
-use App\Models\Product;
+use App\Modseels\Product;
 use App\Models\ProductImage;
 use App\Models\Store;
 use App\Models\User;
