@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\Delivery;
 use App\Models\Notification;
 use App\Models\Order;
 use App\Models\Payment;
@@ -155,6 +156,59 @@ class AdminDashboardDataTest extends TestCase
                 ->where('marketplace.commission', '7,5%')
                 ->where('sections.1.value', 'Terupload')
                 ->where('security.0.value', 'Dinonaktifkan'));
+    }
+
+    public function test_admin_settings_show_three_percent_as_the_global_commission(): void
+    {
+        $admin = User::factory()->admin()->create();
+
+        $this->actingAs($admin)->get(route('admin.settings'))
+            ->assertOk()
+            ->assertInertia(fn (Page $page) => $page
+                ->component('Admin/AdminSettings', false)
+                ->where('marketplace.commission_rate', 3)
+                ->where('marketplace.commission', '3,0%'));
+    }
+
+    public function test_admin_cannot_set_an_order_status_that_conflicts_with_the_buyers_fulfillment_choice(): void
+    {
+        $admin = User::factory()->admin()->create();
+        $buyer = User::factory()->buyer()->create();
+        $store = Store::factory()->create();
+        $order = $this->createOrder($buyer, $store, 100000, now());
+        $order->update(['status' => Order::STATUS_PROCESSING]);
+        $order->payment()->create([
+            'method' => Payment::METHOD_BANK_TRANSFER,
+            'provider' => Payment::PROVIDER_MANUAL,
+            'reference' => 'PAY-ADMIN-FULFILLMENT',
+            'amount' => 100000,
+            'seller_amount' => 97000,
+            'status' => Payment::STATUS_PAID,
+            'paid_at' => now(),
+        ]);
+        $delivery = Delivery::query()->create([
+            'order_id' => $order->id,
+            'method' => Delivery::METHOD_PICKUP,
+            'status' => Delivery::STATUS_PREPARING,
+            'delivery_fee' => 0,
+            'pickup_location' => $store->address,
+            'recipient_name' => $order->recipient_name,
+            'recipient_phone' => $order->recipient_phone,
+        ]);
+
+        $this->actingAs($admin)
+            ->patch(route('admin.orders.updateStatus', $order), ['status' => Order::STATUS_OUT_FOR_DELIVERY])
+            ->assertSessionHasErrors('status');
+
+        $this->assertSame(Order::STATUS_PROCESSING, $order->fresh()->status);
+        $this->assertSame(Delivery::STATUS_PREPARING, $delivery->fresh()->status);
+
+        $this->actingAs($admin)
+            ->patch(route('admin.orders.updateStatus', $order), ['status' => Order::STATUS_READY_FOR_PICKUP])
+            ->assertRedirect();
+
+        $this->assertSame(Order::STATUS_READY_FOR_PICKUP, $order->fresh()->status);
+        $this->assertSame(Delivery::STATUS_READY_FOR_PICKUP, $delivery->fresh()->status);
     }
 
     public function test_notifications_have_no_fake_empty_row(): void

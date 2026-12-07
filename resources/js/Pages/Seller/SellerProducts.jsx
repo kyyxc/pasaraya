@@ -239,7 +239,7 @@ export default function SellerProducts({ auth, store = null, products = [], cate
 
             <div className="lg:pl-72">
                 <header className="sticky top-0 z-20 border-b border-border bg-background/80 backdrop-blur-sm">
-                    <div className="mx-auto flex max-w-7xl items-center justify-between gap-4 px-4 py-4 sm:px-6 lg:px-8">
+                    <div className="mx-auto flex page-container items-center justify-between gap-4 page-gutter py-4">
                         <div>
                             <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-primary">Produk</p>
                             <h1 className="mt-1 text-2xl font-semibold text-foreground">Manajemen Produk</h1>
@@ -253,7 +253,7 @@ export default function SellerProducts({ auth, store = null, products = [], cate
                     </div>
                 </header>
 
-                <div className="mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-8">
+                <div className="mx-auto page-container page-gutter py-6">
                     <section className="rounded-[28px] border border-border bg-card p-5 shadow-sm">
                     <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
                         <div className="flex flex-1 flex-col gap-3 sm:flex-row">

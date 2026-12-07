@@ -5,7 +5,7 @@ import { Link } from '@inertiajs/react';
  * Falls back to plain text when a product has no linked store.
  */
 export default function SellerLink({ storeSlug, seller, className = '', children = null }) {
-    const content = children ?? seller ?? 'Pasaraya Seller';
+    const content = children ?? seller ?? 'Nama toko tidak tersedia';
 
     if (!storeSlug) {
         return <span className={className}>{content}</span>;

@@ -6,7 +6,6 @@ import {
     EyeOff,
     LockKeyhole,
     Mail,
-    ShieldCheck,
     Sparkles,
     Store,
 } from 'lucide-react';
@@ -55,7 +54,7 @@ export default function Login({ message = 'Silakan masuk', auth, errors = {} }) 
 
     return (
         <main className="min-h-screen bg-background text-foreground">
-            <div className="mx-auto grid min-h-screen max-w-7xl gap-8 px-4 py-6 sm:px-6 lg:grid-cols-[1.1fr_0.9fr] lg:px-8 lg:py-10">
+            <div className="mx-auto grid min-h-screen page-container gap-8 page-gutter py-6 lg:grid-cols-[1.1fr_0.9fr] lg:py-10">
                 <section className="relative overflow-hidden rounded-[28px] border border-border bg-card p-6 shadow-sm sm:p-8 lg:p-10">
                     <div className="absolute inset-x-0 top-0 h-44 bg-gradient-to-br from-primary/10 via-accent/10 to-transparent" />
                     <div className="relative flex h-full flex-col justify-between gap-8">
@@ -101,12 +100,11 @@ export default function Login({ message = 'Silakan masuk', auth, errors = {} }) 
                         <div className="rounded-2xl border border-border bg-background p-4">
                             <div className="flex items-center justify-between gap-4">
                                 <div>
-                                    <p className="text-sm font-medium text-foreground">Skor kepercayaan penjual</p>
-                                    <p className="text-xs text-muted-foreground">Komunitas terverifikasi</p>
+                                    <p className="text-sm font-medium text-foreground">Aktivitas akun Anda</p>
+                                    <p className="text-xs text-muted-foreground">Pesanan, favorit, dan percakapan</p>
                                 </div>
                                 <div className="flex items-center gap-2 text-primary">
-                                    <ShieldCheck className="size-5" />
-                                    <span className="text-lg font-semibold">4.9/5</span>
+                                    <Store className="size-5" />
                                 </div>
                             </div>
                         </div>

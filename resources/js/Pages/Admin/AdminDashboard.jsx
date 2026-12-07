@@ -67,7 +67,7 @@ export default function AdminDashboard({
             <AdminSidebar currentPath="/admin/dashboard" />
 
             <div className="lg:pl-72">
-                <div className="mx-auto max-w-[1600px] space-y-6 px-4 py-6 lg:px-6">
+                <div className="mx-auto page-container-xwide space-y-6 page-gutter py-6">
                     <header className="rounded-[28px] border border-border bg-card p-5 shadow-sm">
                         <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
                             <div>

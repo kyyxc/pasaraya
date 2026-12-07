@@ -20,6 +20,10 @@ class RedirectNonBuyerToDashboard
 
         $user = Auth::user();
 
+        if (! $user->is_active) {
+            abort(403, 'This account is inactive.');
+        }
+
         if ($user?->role === User::ROLE_ADMIN) {
             return redirect()->route('admin.dashboard');
         }

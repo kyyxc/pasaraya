@@ -23,6 +23,8 @@ class Order extends Model
         'recipient_phone',
         'delivery_address',
         'completed_at',
+        'inventory_reserved_at',
+        'inventory_released_at',
     ];
 
     protected $casts = [
@@ -31,6 +33,8 @@ class Order extends Model
         'discount_amount' => 'decimal:2',
         'total' => 'decimal:2',
         'completed_at' => 'datetime',
+        'inventory_reserved_at' => 'datetime',
+        'inventory_released_at' => 'datetime',
     ];
 
     public const STATUS_PENDING_PAYMENT = 'pending_payment';
@@ -65,5 +69,15 @@ class Order extends Model
     public function payment(): HasOne
     {
         return $this->hasOne(Payment::class);
+    }
+
+    public function delivery(): HasOne
+    {
+        return $this->hasOne(Delivery::class);
+    }
+
+    public function refundRequests(): HasMany
+    {
+        return $this->hasMany(RefundRequest::class);
     }
 }

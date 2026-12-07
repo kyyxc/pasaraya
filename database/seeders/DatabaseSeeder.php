@@ -2,9 +2,10 @@
 
 namespace Database\Seeders;
 
-use App\Models\User;
 use Illuminate\Database\Console\Seeds\WithoutModelEvents;
 use Illuminate\Database\Seeder;
+use Illuminate\Support\Facades\DB;
+use RuntimeException;
 
 class DatabaseSeeder extends Seeder
 {
@@ -15,20 +16,17 @@ class DatabaseSeeder extends Seeder
      */
     public function run(): void
     {
-        User::firstOrCreate(
-            ['email' => 'test@example.com'],
-            [
-                'first_name' => 'Test',
-                'last_name' => 'User',
-                'password' => bcrypt('password123'),
-                'role' => User::ROLE_BUYER,
-                'is_active' => true,
-                'is_staff' => false,
-                'date_joined' => now(),
-                'updated_at' => now(),
-            ],
-        );
+        if (app()->environment('production')) {
+            throw new RuntimeException('Demo seeders must not be run in production.');
+        }
 
-        $this->call(MarketplaceSeeder::class);
+        DB::transaction(function (): void {
+            $this->call([
+                UserSeeder::class,
+                MarketplaceSeeder::class,
+                OrderWorkflowSeeder::class,
+                SellerPayoutSeeder::class,
+            ]);
+        });
     }
 }

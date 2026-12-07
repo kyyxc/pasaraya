@@ -130,7 +130,7 @@ export default function SellerDashboard({ auth, store = null, stats = {}, salesC
 
             <div className="lg:pl-72">
                 <header className="sticky top-0 z-20 border-b border-border bg-background/80 backdrop-blur-sm">
-                    <div className="mx-auto flex max-w-7xl items-center justify-between gap-4 px-4 py-4 sm:px-6 lg:px-8">
+                    <div className="mx-auto flex page-container items-center justify-between gap-4 page-gutter py-4">
                         <div>
                             <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-primary">Ringkasan</p>
                             <h1 className="mt-1 text-2xl font-semibold text-foreground">Dashboard Penjual</h1>
@@ -145,15 +145,15 @@ export default function SellerDashboard({ auth, store = null, stats = {}, salesC
                     </div>
                 </header>
 
-                <main className="mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-8">
+                <main className="mx-auto page-container page-gutter py-6">
                     <section className="mb-6 flex flex-col gap-4 rounded-[30px] border border-border bg-card p-5 shadow-sm md:flex-row md:items-center md:justify-between">
                         <div>
                             <p className="text-sm font-medium uppercase tracking-[0.2em] text-primary">Halo, {user?.first_name ?? 'Penjual'}</p>
-                            <h2 className="mt-2 text-3xl font-semibold tracking-tight text-foreground">{store?.name ?? 'Toko Pasaraya'}</h2>
+                            <h2 className="mt-2 text-3xl font-semibold tracking-tight text-foreground">{store?.name ?? 'Toko belum terdaftar'}</h2>
                         </div>
                         <div className="flex flex-wrap gap-3">
                             <Button type="button" asChild>
-                                <Link href="/seller/products" className="gap-2">
+                                <Link href="/seller/products" className="inline-flex shrink-0 items-center gap-2 whitespace-nowrap">
                                     Tambah produk
                                     <ArrowRight className="size-4" />
                                 </Link>

@@ -8,9 +8,14 @@ use App\Models\Message;
 use App\Models\Notification;
 use App\Models\Order;
 use App\Models\OrderItem;
+use App\Models\Payment;
 use App\Models\Product;
+use App\Models\RefundRequest;
 use App\Models\Store;
 use App\Models\User;
+use App\Services\InAppNotificationService;
+use App\Services\OrderFulfillmentService;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Carbon;
@@ -31,7 +36,6 @@ class SellerController extends Controller
         }
 
         $store = $this->getSellerStore();
-
         if (! $store) {
             return Inertia::render('Seller/SellerDashboard', [
                 'store' => null,
@@ -56,7 +60,9 @@ class SellerController extends Controller
         $last30Days = $now->copy()->subDays(29)->startOfDay();
 
         $stats = [
-            'total_sales' => (float) Order::query()->where('store_id', $store->id)->sum('total'),
+            'total_sales' => max(0, (float) Order::query()->where('store_id', $store->id)
+                ->whereHas('payment', fn ($query) => $query->whereIn('status', [Payment::STATUS_PAID, Payment::STATUS_PARTIALLY_REFUNDED]))
+                ->where('status', '!=', Order::STATUS_CANCELLED)->sum('total') - (int) RefundRequest::query()->where('status', 'completed')->whereHas('order', fn ($query) => $query->where('store_id', $store->id))->sum('amount')),
             'total_orders' => Order::query()->where('store_id', $store->id)->count(),
             'pending_orders' => Order::query()
                 ->where('store_id', $store->id)
@@ -77,15 +83,18 @@ class SellerController extends Controller
                 ->where('status', Product::STATUS_ACTIVE)
                 ->where('stock', '<=', 5)
                 ->count(),
-            'monthly_revenue' => (float) Order::query()
+            'monthly_revenue' => max(0, (float) Order::query()
                 ->where('store_id', $store->id)
-                ->whereBetween('created_at', [$startOfMonth, $now])
-                ->sum('total'),
+                ->whereHas('payment', fn ($query) => $query->whereIn('status', [Payment::STATUS_PAID, Payment::STATUS_PARTIALLY_REFUNDED]))
+                ->where('status', '!=', Order::STATUS_CANCELLED)
+                ->whereBetween('created_at', [$startOfMonth, $now])->sum('total') - (int) RefundRequest::query()->where('status', 'completed')->whereHas('order', fn ($query) => $query->where('store_id', $store->id)->whereBetween('created_at', [$startOfMonth, $now]))->sum('amount')),
         ];
 
         $salesChart = Order::query()
             ->selectRaw('DATE(created_at) as day, SUM(total) as total, COUNT(*) as orders')
             ->where('store_id', $store->id)
+            ->whereHas('payment', fn ($query) => $query->whereIn('status', [Payment::STATUS_PAID, Payment::STATUS_PARTIALLY_REFUNDED]))
+            ->where('status', '!=', Order::STATUS_CANCELLED)
             ->whereBetween('created_at', [$last30Days, $now])
             ->groupBy(DB::raw('DATE(created_at)'))
             ->orderBy('day')
@@ -113,8 +122,9 @@ class SellerController extends Controller
         $productIds = Product::query()->where('store_id', $store->id)->pluck('id');
 
         $topProducts = OrderItem::query()
-            ->select('product_id', DB::raw('SUM(quantity) as sold_quantity'))
+            ->select('product_id', DB::raw('SUM(quantity) as sold_quantity'), DB::raw('SUM(subtotal) as gross_revenue'))
             ->whereIn('product_id', $productIds)
+            ->whereHas('order', fn ($query) => $query->whereHas('payment', fn ($payment) => $payment->whereIn('status', [Payment::STATUS_PAID, Payment::STATUS_PARTIALLY_REFUNDED]))->where('status', '!=', Order::STATUS_CANCELLED))
             ->groupBy('product_id')
             ->orderByDesc('sold_quantity')
             ->limit(5)
@@ -344,6 +354,12 @@ class SellerController extends Controller
 
     public function orders(Request $request)
     {
+        $validatedFilters = $request->validate([
+            'q' => ['nullable', 'string', 'max:100'],
+            'status' => ['nullable', Rule::in(['all', Order::STATUS_PENDING_PAYMENT, Order::STATUS_CONFIRMED, Order::STATUS_PROCESSING, Order::STATUS_READY_FOR_PICKUP, Order::STATUS_OUT_FOR_DELIVERY, Order::STATUS_COMPLETED, Order::STATUS_CANCELLED])],
+            'start_date' => ['nullable', 'date'],
+            'end_date' => ['nullable', 'date', 'after_or_equal:start_date'],
+        ]);
         $store = $this->getSellerStore();
 
         if (! $store) {
@@ -355,26 +371,27 @@ class SellerController extends Controller
             ]);
         }
 
-        $query = Order::query()->with(['buyer', 'items'])->where('store_id', $store->id);
+        $query = Order::query()->with(['buyer', 'items', 'payment', 'delivery', 'refundRequests' => fn ($query) => $query->latest('id')])->where('store_id', $store->id);
 
-        if ($request->filled('q')) {
-            $term = trim((string) $request->input('q'));
+        if (filled($validatedFilters['q'] ?? null)) {
+            $term = trim((string) $validatedFilters['q']);
             $query->where(function ($builder) use ($term) {
                 $builder->where('order_number', 'like', "%{$term}%")
-                    ->orWhere('recipient_name', 'like', "%{$term}%");
+                    ->orWhere('recipient_name', 'like', "%{$term}%")
+                    ->orWhereHas('buyer', fn ($buyer) => $buyer->where('first_name', 'like', "%{$term}%")->orWhere('last_name', 'like', "%{$term}%")->orWhere('email', 'like', "%{$term}%"));
             });
         }
 
-        if ($request->filled('status') && $request->input('status') !== 'all') {
-            $query->where('status', $request->input('status'));
+        if (filled($validatedFilters['status'] ?? null) && $validatedFilters['status'] !== 'all') {
+            $query->where('status', $validatedFilters['status']);
         }
 
-        if ($request->filled('start_date')) {
-            $query->whereDate('created_at', '>=', $request->input('start_date'));
+        if (filled($validatedFilters['start_date'] ?? null)) {
+            $query->whereDate('created_at', '>=', $validatedFilters['start_date']);
         }
 
-        if ($request->filled('end_date')) {
-            $query->whereDate('created_at', '<=', $request->input('end_date'));
+        if (filled($validatedFilters['end_date'] ?? null)) {
+            $query->whereDate('created_at', '<=', $validatedFilters['end_date']);
         }
 
         $orders = $query->latest('created_at')->paginate(10)->withQueryString();
@@ -384,12 +401,35 @@ class SellerController extends Controller
                 'id' => $store->id,
                 'name' => $store->name,
             ],
-            'orders' => $orders->items(),
+            'orders' => $orders->through(fn (Order $order): array => [
+                'id' => $order->id,
+                'order_number' => $order->order_number,
+                'status' => $order->status,
+                'payment_status' => $order->payment?->status,
+                'refund_request' => $order->refundRequests->first() ? [
+                    'status' => $order->refundRequests->first()->status,
+                    'amount' => $order->refundRequests->first()->amount,
+                    'reason' => $order->refundRequests->first()->reason,
+                ] : null,
+                'buyer_name' => trim(($order->buyer?->first_name ?? '').' '.($order->buyer?->last_name ?? '')),
+                'buyer_email' => $order->buyer?->email,
+                'total' => (float) $order->total,
+                'items_count' => $order->items->sum('quantity'),
+                'delivery' => $order->delivery ? [
+                    'method' => $order->delivery->method,
+                    'pickup_location' => $order->delivery->pickup_location,
+                    'carrier' => $order->delivery->carrier,
+                    'tracking_number' => $order->delivery->tracking_number,
+                    'tracking_url' => $order->delivery->tracking_url,
+                    'shipped_at' => $order->delivery->shipped_at?->toISOString(),
+                ] : null,
+                'created_at' => $order->created_at?->toISOString(),
+            ])->items(),
             'filters' => [
-                'q' => (string) $request->input('q', ''),
-                'status' => (string) $request->input('status', 'all'),
-                'start_date' => (string) $request->input('start_date', ''),
-                'end_date' => (string) $request->input('end_date', ''),
+                'q' => (string) ($validatedFilters['q'] ?? ''),
+                'status' => (string) ($validatedFilters['status'] ?? 'all'),
+                'start_date' => (string) ($validatedFilters['start_date'] ?? ''),
+                'end_date' => (string) ($validatedFilters['end_date'] ?? ''),
             ],
             'pagination' => [
                 'current_page' => $orders->currentPage(),
@@ -409,6 +449,28 @@ class SellerController extends Controller
         ]);
     }
 
+    public function updateOrderStatus(Request $request, Order $order, OrderFulfillmentService $fulfillment, InAppNotificationService $notifications): RedirectResponse
+    {
+        $store = $this->sellerStoreOrFail();
+        abort_unless($order->store_id === $store->id, 404);
+
+        $validated = $request->validate([
+            'status' => ['required', Rule::in([
+                Order::STATUS_PROCESSING,
+                Order::STATUS_READY_FOR_PICKUP,
+                Order::STATUS_OUT_FOR_DELIVERY,
+            ])],
+        ]);
+
+        $statusChanged = $order->status !== $validated['status'];
+        $fulfillment->advanceForSeller($order, $store, $validated['status']);
+        if ($statusChanged) {
+            $notifications->buyerOrderStatusChanged($order->fresh('buyer'), $validated['status']);
+        }
+
+        return back()->with('success', 'Status pesanan berhasil diperbarui.');
+    }
+
     public function chat()
     {
         $store = $this->getSellerStore();
@@ -420,6 +482,13 @@ class SellerController extends Controller
                 'selectedConversation' => null,
             ]);
         }
+
+        Message::query()
+            ->where('is_read', false)
+            ->whereHas('conversation', fn ($query) => $query
+                ->where('store_id', $store->id)
+                ->whereColumn('conversations.buyer_id', 'messages.sender_id'))
+            ->update(['is_read' => true, 'read_at' => now(), 'updated_at' => now()]);
 
         $conversations = Conversation::query()
             ->with(['buyer', 'product', 'messages.sender'])
@@ -443,7 +512,7 @@ class SellerController extends Controller
                     'product_name' => $conversation->product?->name ?? 'Produk',
                     'last_message_at' => $lastMessage?->created_at?->toISOString(),
                     'last_message' => $lastMessage?->content ?? 'Belum ada pesan',
-                    'unread_count' => $conversation->messages->where('sender_id', '!=', $conversation->buyer_id)->where('is_read', false)->count(),
+                    'unread_count' => $conversation->messages->where('sender_id', $conversation->buyer_id)->where('is_read', false)->count(),
                     'messages' => array_map(fn (Message $message) => [
                         'id' => $message->id,
                         'sender_id' => $message->sender_id,
@@ -457,10 +526,6 @@ class SellerController extends Controller
             })
             ->values()
             ->all();
-
-        if (empty($conversations)) {
-            $conversations = $this->dummySellerConversations();
-        }
 
         $selectedConversation = $conversations[0] ?? null;
 
@@ -487,17 +552,22 @@ class SellerController extends Controller
             ]);
         }
 
-        $periodDays = max(7, (int) $request->input('days', 30));
+        $validated = $request->validate(['days' => ['nullable', Rule::in([7, 30, 90])]]);
+        $periodDays = (int) ($validated['days'] ?? 30);
         $startDate = now()->subDays($periodDays - 1)->startOfDay();
 
         $orders = Order::query()
             ->where('store_id', $store->id)
+            ->whereHas('payment', fn ($query) => $query->whereIn('status', [Payment::STATUS_PAID, Payment::STATUS_PARTIALLY_REFUNDED]))
+            ->where('status', '!=', Order::STATUS_CANCELLED)
             ->where('created_at', '>=', $startDate)
             ->get();
 
         $salesChart = Order::query()
             ->selectRaw('DATE(created_at) as day, SUM(total) as total, COUNT(*) as orders')
             ->where('store_id', $store->id)
+            ->whereHas('payment', fn ($query) => $query->whereIn('status', [Payment::STATUS_PAID, Payment::STATUS_PARTIALLY_REFUNDED]))
+            ->where('status', '!=', Order::STATUS_CANCELLED)
             ->whereBetween('created_at', [$startDate, now()])
             ->groupBy(DB::raw('DATE(created_at)'))
             ->orderBy('day')
@@ -512,13 +582,14 @@ class SellerController extends Controller
             ->values()
             ->all();
 
-        $totalRevenue = (float) $orders->sum('total');
+        $refundedAmount = (int) RefundRequest::query()->whereIn('order_id', $orders->pluck('id'))->where('status', 'completed')->sum('amount');
+        $totalRevenue = max(0, (float) $orders->sum('total') - $refundedAmount);
         $totalOrders = $orders->count();
         $totalProductsSold = (int) OrderItem::query()->whereIn('order_id', $orders->pluck('id'))->sum('quantity');
         $averageOrderValue = $totalOrders > 0 ? $totalRevenue / $totalOrders : 0;
 
         $topProducts = OrderItem::query()
-            ->select('product_id', DB::raw('SUM(quantity) as sold_quantity'))
+            ->select('product_id', DB::raw('SUM(quantity) as sold_quantity'), DB::raw('SUM(subtotal) as gross_revenue'))
             ->whereIn('order_id', $orders->pluck('id'))
             ->groupBy('product_id')
             ->orderByDesc('sold_quantity')
@@ -531,7 +602,7 @@ class SellerController extends Controller
                     'id' => $product?->id,
                     'name' => $product?->name ?? 'Produk tidak tersedia',
                     'sold_quantity' => (int) $row->sold_quantity,
-                    'revenue' => (float) ($product?->price ?? 0) * (int) $row->sold_quantity,
+                    'revenue' => (float) $row->gross_revenue,
                 ];
             })
             ->values()
@@ -568,7 +639,10 @@ class SellerController extends Controller
 
         $productsCount = Product::query()->where('store_id', $store->id)->count();
         $ordersCount = Order::query()->where('store_id', $store->id)->count();
-        $totalRevenue = (float) Order::query()->where('store_id', $store->id)->sum('total');
+        $grossRevenue = (float) Order::query()->where('store_id', $store->id)
+            ->whereHas('payment', fn ($query) => $query->whereIn('status', [Payment::STATUS_PAID, Payment::STATUS_PARTIALLY_REFUNDED]))
+            ->where('status', '!=', Order::STATUS_CANCELLED)->sum('total');
+        $totalRevenue = max(0, $grossRevenue - (int) RefundRequest::query()->where('status', 'completed')->whereHas('order', fn ($query) => $query->where('store_id', $store->id))->sum('amount'));
 
         return Inertia::render('Seller/SellerStoreProfile', [
             'store' => [
@@ -589,6 +663,31 @@ class SellerController extends Controller
         ]);
     }
 
+    public function updateStoreProfile(Request $request): RedirectResponse
+    {
+        $store = $this->sellerStoreOrFail();
+        $validated = $request->validate([
+            'name' => ['required', 'string', 'max:150'],
+            'description' => ['nullable', 'string', 'max:3000'],
+            'phone' => ['nullable', 'string', 'max:30'],
+            'address' => ['nullable', 'string', 'max:1000'],
+            'logo' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:2048'],
+        ]);
+
+        $store->fill(collect($validated)->except('logo')->all());
+        if ($request->hasFile('logo')) {
+            $oldPath = $store->logo;
+            $path = $request->file('logo')->storePublicly('stores', 'public');
+            $store->logo = Storage::disk('public')->url($path);
+            if (is_string($oldPath) && str_starts_with($oldPath, '/storage/')) {
+                Storage::disk('public')->delete(substr($oldPath, strlen('/storage/')));
+            }
+        }
+        $store->save();
+
+        return back()->with('success', 'Profil toko berhasil diperbarui.');
+    }
+
     public function account()
     {
         $user = auth()->user();
@@ -606,6 +705,7 @@ class SellerController extends Controller
                 'type' => $notification->type,
                 'target' => $notification->reference_type ?? 'all',
                 'is_read' => (bool) $notification->is_read,
+                'can_mark_read' => (int) $notification->user_id === (int) $user->id,
                 'created_at' => $notification->created_at?->format('d M Y H:i'),
             ])
             ->values()
@@ -633,6 +733,88 @@ class SellerController extends Controller
         ]);
     }
 
+    public function updateAccount(Request $request): RedirectResponse
+    {
+        $user = $request->user();
+        $validated = $request->validate([
+            'first_name' => ['required', 'string', 'max:150'],
+            'last_name' => ['nullable', 'string', 'max:150'],
+            'phone' => ['nullable', 'string', 'max:20'],
+            'email' => ['required', 'email', 'max:255', Rule::unique('users', 'email')->ignore($user->id)],
+            'current_password' => ['required_with:password', 'current_password'],
+            'password' => ['nullable', 'string', 'min:8', 'confirmed'],
+        ]);
+        $user->fill(collect($validated)->except('password')->all());
+        if (filled($validated['password'] ?? null)) {
+            $user->password = $validated['password'];
+        }
+        $user->save();
+
+        return back()->with('success', 'Profil akun berhasil diperbarui.');
+    }
+
+    public function updateDelivery(Request $request, Order $order, InAppNotificationService $notifications): RedirectResponse
+    {
+        $store = $this->sellerStoreOrFail();
+        abort_unless((int) $order->store_id === (int) $store->id, 404);
+        abort_unless($order->status === Order::STATUS_OUT_FOR_DELIVERY, 422, 'Resi hanya dapat dicatat untuk pesanan yang sedang dikirim.');
+
+        $validated = $request->validate([
+            'carrier' => ['required', 'string', 'max:100'],
+            'tracking_number' => ['required', 'string', 'max:120'],
+            'tracking_url' => ['nullable', 'url', 'max:2048'],
+        ]);
+        $delivery = $order->delivery;
+        abort_unless($delivery, 422, 'Data pengiriman belum tersedia.');
+        $delivery->fill($validated);
+        $delivery->shipped_at ??= now();
+        $delivery->save();
+        $order->loadMissing('buyer');
+        if ($order->buyer) {
+            $notifications->send($order->buyer, 'delivery', 'Informasi pelacakan diperbarui', "Resi pesanan {$order->order_number}: {$delivery->carrier} {$delivery->tracking_number}.", 'order', $order->id);
+        }
+
+        return back()->with('success', 'Informasi resi berhasil disimpan.');
+    }
+
+    public function exportStatistics(Request $request)
+    {
+        $validated = $request->validate([
+            'start_date' => ['nullable', 'date'],
+            'end_date' => ['nullable', 'date', 'after_or_equal:start_date'],
+        ]);
+        $store = $this->sellerStoreOrFail();
+        $orders = Order::query()->where('store_id', $store->id)
+            ->whereHas('payment', fn ($query) => $query->whereIn('status', [Payment::STATUS_PAID, Payment::STATUS_PARTIALLY_REFUNDED]))
+            ->where('status', '!=', Order::STATUS_CANCELLED)
+            ->when($validated['start_date'] ?? null, fn ($query, $date) => $query->whereDate('created_at', '>=', $date))
+            ->when($validated['end_date'] ?? null, fn ($query, $date) => $query->whereDate('created_at', '<=', $date))
+            ->with(['items', 'payment', 'buyer', 'refundRequests' => fn ($query) => $query->where('status', 'completed')])
+            ->orderBy('created_at')->get();
+
+        return response()->streamDownload(function () use ($orders): void {
+            $output = fopen('php://output', 'w');
+            fputcsv($output, ['Tanggal', 'Nomor Pesanan', 'Status', 'Pembeli', 'Produk', 'Kuantitas', 'Harga Satuan', 'Subtotal', 'Komisi', 'Refund', 'Pendapatan Seller Bersih', 'Metode Pembayaran']);
+            foreach ($orders as $order) {
+                $orderRefund = (int) $order->refundRequests->sum('amount');
+                $orderSellerEarnings = (int) $order->items->sum('seller_amount');
+                $sellerRefund = (int) round($orderSellerEarnings * $orderRefund / max(1, (int) round((float) $order->total)));
+                foreach ($order->items as $item) {
+                    $itemRefund = (int) round($orderRefund * (float) $item->subtotal / max(1, (float) $order->subtotal));
+                    $itemSellerRefund = (int) round($sellerRefund * $item->seller_amount / max(1, $orderSellerEarnings));
+                    $row = [
+                        $order->created_at?->toDateTimeString(), $order->order_number, $order->status,
+                        trim(($order->buyer?->first_name ?? '').' '.($order->buyer?->last_name ?? '')),
+                        $item->product_name, $item->quantity, $item->unit_price, $item->subtotal,
+                        $item->platform_fee_amount, $itemRefund, max(0, $item->seller_amount - $itemSellerRefund), $order->payment?->payment_type,
+                    ];
+                    fputcsv($output, array_map(fn ($value) => is_string($value) && preg_match('/^[=+@\\-\\t\\r]/', $value) ? "'".$value : $value, $row));
+                }
+            }
+            fclose($output);
+        }, 'laporan-penjualan-'.$store->slug.'-'.now()->format('Ymd-His').'.csv', ['Content-Type' => 'text/csv; charset=UTF-8']);
+    }
+
     private function getSellerStore(): ?Store
     {
         $user = auth()->user();
@@ -642,113 +824,6 @@ class SellerController extends Controller
         }
 
         return Store::query()->where('owner_id', $user->id)->first();
-    }
-
-    private function dummySellerConversations(): array
-    {
-        $baseTime = now();
-
-        return [
-            [
-                'id' => 101,
-                'buyer_id' => 201,
-                'buyer_name' => 'Rina Wijaya',
-                'buyer_email' => 'rina@example.com',
-                'product_name' => 'Tas Kulit Premium',
-                'last_message_at' => $baseTime->subMinutes(8)->toISOString(),
-                'last_message' => 'Apakah tas ini masih tersedia dalam warna hitam?',
-                'unread_count' => 2,
-                'messages' => [
-                    [
-                        'id' => 1001,
-                        'sender_id' => 201,
-                        'sender_name' => 'Rina Wijaya',
-                        'is_from_buyer' => true,
-                        'content' => 'Halo, apakah tas ini masih tersedia dalam warna hitam?',
-                        'created_at' => $baseTime->subMinutes(30)->toISOString(),
-                        'is_read' => true,
-                    ],
-                    [
-                        'id' => 1002,
-                        'sender_id' => auth()->id() ?? 999,
-                        'sender_name' => 'Anda',
-                        'is_from_buyer' => false,
-                        'content' => 'Masih tersedia, stok tinggal 3 pcs untuk warna hitam.',
-                        'created_at' => $baseTime->subMinutes(18)->toISOString(),
-                        'is_read' => true,
-                    ],
-                    [
-                        'id' => 1003,
-                        'sender_id' => 201,
-                        'sender_name' => 'Rina Wijaya',
-                        'is_from_buyer' => true,
-                        'content' => 'Oke, saya mau pesan 1 pcs. Bisa kirim hari ini?',
-                        'created_at' => $baseTime->subMinutes(8)->toISOString(),
-                        'is_read' => false,
-                    ],
-                ],
-            ],
-            [
-                'id' => 102,
-                'buyer_id' => 202,
-                'buyer_name' => 'Dimas Putra',
-                'buyer_email' => 'dimas@example.com',
-                'product_name' => 'Sepatu Lokal Terbaru',
-                'last_message_at' => $baseTime->subHours(3)->toISOString(),
-                'last_message' => 'Berapa estimasi pengiriman ke Bandung?',
-                'unread_count' => 0,
-                'messages' => [
-                    [
-                        'id' => 1011,
-                        'sender_id' => 202,
-                        'sender_name' => 'Dimas Putra',
-                        'is_from_buyer' => true,
-                        'content' => 'Halo, berapa estimasi pengiriman ke Bandung?',
-                        'created_at' => $baseTime->subHours(4)->toISOString(),
-                        'is_read' => true,
-                    ],
-                    [
-                        'id' => 1012,
-                        'sender_id' => auth()->id() ?? 999,
-                        'sender_name' => 'Anda',
-                        'is_from_buyer' => false,
-                        'content' => 'Estimasi pengiriman 2-3 hari kerja ke Bandung.',
-                        'created_at' => $baseTime->subHours(3)->toISOString(),
-                        'is_read' => true,
-                    ],
-                ],
-            ],
-            [
-                'id' => 103,
-                'buyer_id' => 203,
-                'buyer_name' => 'Siti Farida',
-                'buyer_email' => 'siti@example.com',
-                'product_name' => 'Botol Minum Stainless',
-                'last_message_at' => $baseTime->subDay()->toISOString(),
-                'last_message' => 'Bisa kirim ke alamat kantor saya?',
-                'unread_count' => 1,
-                'messages' => [
-                    [
-                        'id' => 1021,
-                        'sender_id' => 203,
-                        'sender_name' => 'Siti Farida',
-                        'is_from_buyer' => true,
-                        'content' => 'Bisa kirim ke alamat kantor saya?',
-                        'created_at' => $baseTime->subDay()->toISOString(),
-                        'is_read' => false,
-                    ],
-                    [
-                        'id' => 1022,
-                        'sender_id' => auth()->id() ?? 999,
-                        'sender_name' => 'Anda',
-                        'is_from_buyer' => false,
-                        'content' => 'Bisa, silakan kirimkan detail alamatnya.',
-                        'created_at' => $baseTime->subDay()->addMinutes(10)->toISOString(),
-                        'is_read' => true,
-                    ],
-                ],
-            ],
-        ];
     }
 
     private function sellerStoreOrFail(): Store

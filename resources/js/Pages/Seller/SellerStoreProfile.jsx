@@ -1,4 +1,4 @@
-import { Link } from '@inertiajs/react';
+import { Link, useForm } from '@inertiajs/react';
 import { MapPin, Package, Phone, ShieldCheck, Store } from 'lucide-react';
 import ProfileMenu from '../../components/profile-menu';
 import SellerSidebar from '../../components/seller-sidebar';
@@ -22,6 +22,11 @@ const formatDate = (value) => {
 
 export default function SellerStoreProfile({ auth, store = null, products_count = 0, orders_count = 0, total_revenue = 0 }) {
     const user = auth?.user;
+    const form = useForm({ name: store?.name ?? '', description: store?.description ?? '', phone: store?.phone ?? '', address: store?.address ?? '', logo: null });
+    const submit = (event) => {
+        event.preventDefault();
+        form.transform((data) => ({ ...data, _method: 'put' })).post('/seller/store-profile', { forceFormData: true });
+    };
 
     return (
         <main className="min-h-screen bg-background text-foreground">
@@ -29,7 +34,7 @@ export default function SellerStoreProfile({ auth, store = null, products_count 
 
             <div className="lg:pl-72">
                 <header className="sticky top-0 z-20 border-b border-border bg-background/80 backdrop-blur-sm">
-                    <div className="mx-auto flex max-w-7xl items-center justify-between gap-4 px-4 py-4 sm:px-6 lg:px-8">
+                    <div className="mx-auto flex page-container items-center justify-between gap-4 page-gutter py-4">
                         <div>
                             <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-primary">Toko</p>
                             <h1 className="mt-1 text-2xl font-semibold text-foreground">Profil Toko</h1>
@@ -43,7 +48,20 @@ export default function SellerStoreProfile({ auth, store = null, products_count 
                     </div>
                 </header>
 
-                <div className="mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-8">
+                <div className="mx-auto page-container page-gutter py-6">
+                    {store ? <form onSubmit={submit} className="mb-6 rounded-[28px] border border-border bg-card p-6 shadow-sm">
+                        <h2 className="text-xl font-semibold">Edit profil toko</h2>
+                        <p className="mt-1 text-sm text-muted-foreground">Informasi ini ditampilkan pada halaman toko publik.</p>
+                        <div className="mt-5 grid gap-4 md:grid-cols-2">
+                            <label className="text-sm font-medium">Nama toko<input required maxLength={150} value={form.data.name} onChange={(event) => form.setData('name', event.target.value)} className="mt-1 w-full rounded-xl border border-border bg-background px-3 py-2" />{form.errors.name && <span className="text-xs text-destructive">{form.errors.name}</span>}</label>
+                            <label className="text-sm font-medium">Telepon<input maxLength={30} value={form.data.phone} onChange={(event) => form.setData('phone', event.target.value)} className="mt-1 w-full rounded-xl border border-border bg-background px-3 py-2" /></label>
+                            <label className="text-sm font-medium md:col-span-2">Deskripsi<textarea rows={3} maxLength={3000} value={form.data.description} onChange={(event) => form.setData('description', event.target.value)} className="mt-1 w-full rounded-xl border border-border bg-background px-3 py-2" /></label>
+                            <label className="text-sm font-medium md:col-span-2">Alamat toko<textarea rows={2} maxLength={1000} value={form.data.address} onChange={(event) => form.setData('address', event.target.value)} className="mt-1 w-full rounded-xl border border-border bg-background px-3 py-2" /></label>
+                            <label className="text-sm font-medium">Logo toko<input type="file" accept="image/png,image/jpeg,image/webp" onChange={(event) => form.setData('logo', event.target.files?.[0] ?? null)} className="mt-1 block w-full text-sm" />{form.errors.logo && <span className="text-xs text-destructive">{form.errors.logo}</span>}</label>
+                        </div>
+                        {form.wasSuccessful && <p className="mt-3 text-sm text-primary">Profil berhasil disimpan.</p>}
+                        <div className="mt-5 flex justify-end"><button disabled={form.processing} className="rounded-full bg-primary px-5 py-2.5 text-sm font-semibold text-primary-foreground disabled:opacity-50">{form.processing ? 'Menyimpan…' : 'Simpan perubahan'}</button></div>
+                    </form> : <div className="mb-6 rounded-2xl border border-amber-500/30 bg-amber-500/5 p-4 text-sm">Akun seller ini belum memiliki toko. Hubungi admin untuk aktivasi toko.</div>}
                     <section className="rounded-[30px] border border-border bg-card p-6 shadow-sm">
                         <div className="flex flex-col gap-6 md:flex-row md:items-center md:justify-between">
                             <div className="flex items-center gap-4">

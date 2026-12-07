@@ -4,6 +4,7 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class Payment extends Model
 {
@@ -16,6 +17,10 @@ class Payment extends Model
         'amount',
         'platform_fee_amount',
         'seller_amount',
+        'snap_token',
+        'payment_type',
+        'commission_base_amount',
+        'commission_rate_basis_points',
         'status',
         'paid_at',
     ];
@@ -24,10 +29,14 @@ class Payment extends Model
         'amount' => 'decimal:2',
         'platform_fee_amount' => 'decimal:2',
         'seller_amount' => 'decimal:2',
+        'commission_base_amount' => 'integer',
+        'commission_rate_basis_points' => 'integer',
         'paid_at' => 'datetime',
     ];
 
     public const PROVIDER_MANUAL = 'manual';
+
+    public const PROVIDER_MIDTRANS = 'midtrans';
 
     public const METHOD_BANK_TRANSFER = 'bank_transfer';
 
@@ -52,5 +61,10 @@ class Payment extends Model
     public function order(): BelongsTo
     {
         return $this->belongsTo(Order::class);
+    }
+
+    public function events(): HasMany
+    {
+        return $this->hasMany(PaymentEvent::class);
     }
 }

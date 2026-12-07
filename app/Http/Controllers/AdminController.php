@@ -3,16 +3,29 @@
 namespace App\Http\Controllers;
 
 use App\Models\Category;
+use App\Models\Delivery;
 use App\Models\Notification;
 use App\Models\Order;
 use App\Models\OrderItem;
 use App\Models\Payment;
+use App\Models\PaymentEvent;
+use App\Models\PayoutRequest;
+use App\Models\PlatformCommission;
 use App\Models\Product;
 use App\Models\Promotion;
 use App\Models\Review;
+use App\Models\SellerBankAccount;
+use App\Models\SellerWalletTransaction;
 use App\Models\Setting;
 use App\Models\Store;
 use App\Models\User;
+use App\Services\DemoPayoutTransferProvider;
+use App\Services\InAppNotificationService;
+use App\Services\InventoryReservationService;
+use App\Services\MidtransPaymentService;
+use App\Services\PayoutTransferProvider;
+use App\Services\PlatformCommissionService;
+use App\Services\SellerWalletService;
 use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Carbon;
@@ -20,6 +33,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 
 class AdminController extends Controller
@@ -729,29 +743,6 @@ class AdminController extends Controller
             : 'Delivery';
     }
 
-    public function updateOrderStatus(Request $request, Order $order)
-    {
-        $validated = $request->validate([
-            'status' => ['required', Rule::in([
-                Order::STATUS_PENDING_PAYMENT,
-                Order::STATUS_CONFIRMED,
-                Order::STATUS_PROCESSING,
-                Order::STATUS_READY_FOR_PICKUP,
-                Order::STATUS_OUT_FOR_DELIVERY,
-                Order::STATUS_COMPLETED,
-                Order::STATUS_CANCELLED,
-            ])],
-        ]);
-
-        $order->update([
-            'status' => $validated['status'],
-            'completed_at' => $validated['status'] === Order::STATUS_COMPLETED ? ($order->completed_at ?? now()) : null,
-            'updated_at' => now(),
-        ]);
-
-        return redirect()->route('admin.orders')->with('success', 'Status pesanan berhasil diperbarui.');
-    }
-
     public function orders(Request $request)
     {
         $query = Order::query()->with(['buyer', 'store', 'items.product']);
@@ -859,26 +850,23 @@ class AdminController extends Controller
         ]);
     }
 
-    public function revenue()
+    public function revenue(Request $request, PayoutTransferProvider $payoutProvider)
     {
         $financials = $this->financialSummary();
         $gmv = $financials['gmv'];
         $platformCommission = $financials['projected_commission'];
         $sellerRevenue = $gmv - $platformCommission;
-        $pendingPayout = (float) Order::query()
-            ->whereIn('status', [
-                Order::STATUS_PENDING_PAYMENT,
-                Order::STATUS_CONFIRMED,
-                Order::STATUS_PROCESSING,
-                Order::STATUS_READY_FOR_PICKUP,
-                Order::STATUS_OUT_FOR_DELIVERY,
-            ])
-            ->sum('total');
+        $ledgerBalances = SellerWalletTransaction::query()->selectRaw('balance_type, SUM(amount) as total')->groupBy('balance_type')->pluck('total', 'balance_type');
+        $walletTotals = [
+            'pending_balance' => (int) ($ledgerBalances['pending'] ?? 0),
+            'available_balance' => (int) ($ledgerBalances['available'] ?? 0),
+            'total_earnings' => (int) SellerWalletTransaction::query()->whereIn('transaction_type', ['earning_pending', 'earning_migrated', 'refund_completed'])->sum('amount'),
+            'total_withdrawn' => (int) ($ledgerBalances['withdrawn'] ?? 0),
+        ];
 
         $payments = Payment::query()
-            ->with('order.buyer')
+            ->with(['order.buyer', 'events' => fn ($query) => $query->latest()])
             ->latest('created_at')
-            ->limit(10)
             ->get()
             ->map(function (Payment $payment) {
                 $buyerName = trim(($payment->order?->buyer?->first_name ?? '').' '.($payment->order?->buyer?->last_name ?? '')) ?: 'Pembeli';
@@ -890,10 +878,28 @@ class AdminController extends Controller
                     'amount' => 'Rp '.number_format((float) $payment->amount, 0, ',', '.'),
                     'status' => $this->paymentStatusLabel($payment->status),
                     'method' => $this->paymentMethodLabel($payment->method),
+                    'provider' => $payment->provider,
+                    'payment_type' => $payment->payment_type,
+                    'history' => $payment->events->map(fn ($event) => [
+                        'status' => $this->paymentStatusLabel($event->status),
+                        'created_at' => $event->created_at?->format('d M Y H:i'),
+                    ])->values()->all(),
                 ];
             })
             ->values()
             ->all();
+
+        $walletTransactions = SellerWalletTransaction::query()->with(['seller', 'order', 'payout'])->latest()->paginate(50)->withQueryString()
+            ->through(fn (SellerWalletTransaction $transaction) => [
+                'id' => $transaction->id,
+                'seller' => $transaction->seller?->email,
+                'type' => $transaction->transaction_type,
+                'amount' => (int) $transaction->amount,
+                'balance_type' => $transaction->balance_type,
+                'description' => $transaction->description,
+                'reference_id' => $transaction->reference_id,
+                'created_at' => $transaction->created_at?->format('d M Y H:i'),
+            ]);
 
         return Inertia::render('Admin/AdminRevenue', [
             'totals' => [
@@ -902,14 +908,176 @@ class AdminController extends Controller
                 'platform_commission' => $platformCommission,
                 'seller_revenue' => $sellerRevenue,
                 'refund' => $financials['refund'],
-                'pending_payout' => $pendingPayout,
+                'pending_payout' => $walletTotals['pending_balance'],
+                ...$walletTotals,
+                'total_payouts' => (int) PayoutRequest::query()->where('status', 'completed')->sum('amount'),
             ],
             'payments' => $payments,
+            'payoutRequests' => PayoutRequest::query()->with('store')->latest()->get()->map(function (PayoutRequest $payout): array {
+                $number = (string) $payout->account_number;
+                $maskedNumber = str_repeat('*', max(0, strlen($number) - 4)).substr($number, -4);
+
+                return [
+                    'id' => $payout->id,
+                    'reference_id' => $payout->reference_id,
+                    'store' => $payout->store?->name,
+                    'amount' => (int) $payout->amount,
+                    'bank' => $payout->bank_name,
+                    'account' => $payout->account_name.' · '.$maskedNumber,
+                    'status' => $payout->status,
+                    'is_simulated' => str_starts_with($payout->provider_reference ?? '', 'DEMO-'),
+                ];
+            })->all(),
+            'bankAccountsToVerify' => SellerBankAccount::query()->with('seller')->whereIn('verification_status', ['unverified', 'pending'])->latest()->get()->map(fn (SellerBankAccount $account) => [
+                'id' => $account->id,
+                'seller' => $account->seller?->email,
+                'bank' => $account->bank_name,
+                'holder' => $account->account_holder_name,
+                'masked_number' => str_repeat('*', max(0, strlen($account->account_number) - 4)).substr($account->account_number, -4),
+                'status' => $account->verification_status,
+            ])->all(),
+            'walletTransactions' => $walletTransactions,
+            'payoutDemoMode' => $payoutProvider instanceof DemoPayoutTransferProvider && $payoutProvider->isConfigured(),
             'commissionRules' => [
                 ['label' => 'Komisi Pasaraya', 'value' => $this->formatPercentage($this->commissionRate()), 'note' => 'Tarif standar dari pengaturan sistem.'],
                 ['label' => 'Komisi UMKM', 'value' => $this->formatPercentage($this->umkmCommissionRate()), 'note' => 'Tarif toko prioritas dari pengaturan sistem.'],
             ],
         ]);
+    }
+
+    public function updateCommissionRate(Request $request, PlatformCommissionService $commissions)
+    {
+        $validated = $request->validate(['commission_rate' => ['required', 'numeric', 'min:0', 'max:100']]);
+        $rate = (string) $validated['commission_rate'];
+        DB::transaction(function () use ($commissions, $rate, $request): void {
+            Setting::query()->updateOrCreate(['key' => 'commission_rate'], ['value' => $rate]);
+            $commissions->snapshotGlobalRate((float) $rate, $request->user()->id);
+        });
+
+        return back()->with('success', 'Tarif komisi baru disimpan untuk checkout berikutnya.');
+    }
+
+    public function updateCommissionRule(Request $request)
+    {
+        $validated = $request->validate([
+            'scope_type' => ['required', Rule::in(['seller', 'category'])],
+            'scope_id' => ['required', 'integer', 'min:1'],
+            'commission_rate' => ['required', 'numeric', 'min:0', 'max:100'],
+        ]);
+
+        $scopeExists = $validated['scope_type'] === 'seller'
+            ? User::query()->whereKey($validated['scope_id'])->where('role', User::ROLE_SELLER)->exists()
+            : Category::query()->whereKey($validated['scope_id'])->exists();
+        if (! $scopeExists) {
+            return back()->withErrors(['scope_id' => 'Seller atau kategori tidak ditemukan.']);
+        }
+
+        PlatformCommission::query()->create([
+            'scope_type' => $validated['scope_type'],
+            'scope_id' => $validated['scope_id'],
+            'rate_basis_points' => (int) round((float) $validated['commission_rate'] * 100),
+            'effective_from' => now(),
+            'created_by' => $request->user()->id,
+        ]);
+
+        return back()->with('success', 'Override komisi berlaku untuk checkout berikutnya.');
+    }
+
+    public function updateOrderStatus(
+        Request $request,
+        Order $order,
+        SellerWalletService $wallets,
+        MidtransPaymentService $payments,
+        InventoryReservationService $inventory,
+        InAppNotificationService $notifications,
+    ) {
+        $validated = $request->validate([
+            'status' => ['required', Rule::in([
+                Order::STATUS_PENDING_PAYMENT,
+                Order::STATUS_CONFIRMED,
+                Order::STATUS_PROCESSING,
+                Order::STATUS_READY_FOR_PICKUP,
+                Order::STATUS_OUT_FOR_DELIVERY,
+                Order::STATUS_COMPLETED,
+                Order::STATUS_CANCELLED,
+            ])],
+        ]);
+
+        $statusChanged = $order->status !== $validated['status'];
+
+        DB::transaction(function () use ($order, $validated, $wallets, $payments, $inventory): void {
+            $payment = Payment::query()->where('order_id', $order->id)->lockForUpdate()->first();
+            $locked = Order::query()->lockForUpdate()->findOrFail($order->id);
+            $delivery = Delivery::query()->where('order_id', $locked->id)->lockForUpdate()->first();
+            if ($locked->status === Order::STATUS_CANCELLED && $validated['status'] !== Order::STATUS_CANCELLED) {
+                abort(409, 'Pesanan yang dibatalkan tidak dapat dibuka kembali.');
+            }
+            if ($locked->status === Order::STATUS_COMPLETED && $validated['status'] !== Order::STATUS_COMPLETED) {
+                abort(409, 'Pesanan selesai tidak dapat dibuka kembali.');
+            }
+            if ($validated['status'] === Order::STATUS_COMPLETED && $locked->payment()->whereIn('status', [Payment::STATUS_PAID, Payment::STATUS_PARTIALLY_REFUNDED])->doesntExist()) {
+                abort(422, 'Pesanan harus sudah dibayar sebelum diselesaikan.');
+            }
+            if ($validated['status'] === Order::STATUS_CANCELLED && $locked->payment()->where('status', Payment::STATUS_PAID)->exists()) {
+                abort(422, 'Pesanan yang sudah dibayar memerlukan alur refund, bukan pembatalan biasa.');
+            }
+
+            $requiredMethod = match ($validated['status']) {
+                Order::STATUS_READY_FOR_PICKUP => Delivery::METHOD_PICKUP,
+                Order::STATUS_OUT_FOR_DELIVERY => Delivery::METHOD_SELLER_DELIVERY,
+                default => null,
+            };
+            if ($delivery && $requiredMethod !== null && $delivery->method !== $requiredMethod) {
+                throw ValidationException::withMessages([
+                    'status' => 'Tahapan yang dipilih tidak sesuai dengan cara pemenuhan yang dipilih pembeli.',
+                ]);
+            }
+
+            if ($validated['status'] === Order::STATUS_CANCELLED && $locked->status !== Order::STATUS_CANCELLED) {
+                if ($payment?->status === Payment::STATUS_PENDING) {
+                    $payments->cancelPendingPayment($payment);
+                    $payment->forceFill(['status' => Payment::STATUS_FAILED])->save();
+                    PaymentEvent::query()->firstOrCreate(
+                        ['event_key' => hash('sha256', 'admin-cancel|'.$payment->id)],
+                        [
+                            'payment_id' => $payment->id,
+                            'status' => Payment::STATUS_FAILED,
+                            'payload' => ['source' => 'admin', 'order_id' => $locked->order_number],
+                        ],
+                    );
+                }
+
+                $inventory->releaseForCancelledOrder($locked);
+            }
+
+            $locked->update([
+                'status' => $validated['status'],
+                'completed_at' => $validated['status'] === Order::STATUS_COMPLETED ? ($locked->completed_at ?? now()) : null,
+            ]);
+            if ($delivery) {
+                $delivery->status = match ($validated['status']) {
+                    Order::STATUS_PENDING_PAYMENT, Order::STATUS_CONFIRMED => Delivery::STATUS_PENDING,
+                    Order::STATUS_PROCESSING => Delivery::STATUS_PREPARING,
+                    Order::STATUS_READY_FOR_PICKUP, Order::STATUS_OUT_FOR_DELIVERY => $validated['status'],
+                    Order::STATUS_COMPLETED => Delivery::STATUS_COMPLETED,
+                    Order::STATUS_CANCELLED => Delivery::STATUS_FAILED,
+                    default => $delivery->status,
+                };
+                if ($validated['status'] === Order::STATUS_COMPLETED) {
+                    $delivery->handed_over_at ??= now();
+                }
+                $delivery->save();
+            }
+            if ($validated['status'] === Order::STATUS_COMPLETED) {
+                $wallets->releaseCompletedOrder($locked);
+            }
+        });
+
+        if ($statusChanged) {
+            $notifications->buyerOrderStatusChanged($order->fresh('buyer'), $validated['status']);
+        }
+
+        return redirect()->route('admin.orders')->with('success', 'Status pesanan berhasil diperbarui.');
     }
 
     public function categories(Request $request)
@@ -1187,34 +1355,19 @@ class AdminController extends Controller
 
         $createdCount = 0;
 
-        if ($validated['target'] === 'all') {
+        foreach ($userIds as $userId) {
             Notification::query()->create([
-                'user_id' => auth()->id() ?? User::query()->value('id'),
+                'user_id' => $userId,
                 'type' => $validated['type'],
                 'title' => trim($validated['title']),
                 'message' => trim($validated['message']),
-                'reference_type' => 'all',
+                'reference_type' => $validated['target'],
                 'reference_id' => null,
                 'is_read' => false,
                 'created_at' => now(),
             ]);
 
-            $createdCount = 1;
-        } else {
-            foreach ($userIds as $userId) {
-                Notification::query()->create([
-                    'user_id' => $userId,
-                    'type' => $validated['type'],
-                    'title' => trim($validated['title']),
-                    'message' => trim($validated['message']),
-                    'reference_type' => $validated['target'],
-                    'reference_id' => null,
-                    'is_read' => false,
-                    'created_at' => now(),
-                ]);
-
-                $createdCount++;
-            }
+            $createdCount++;
         }
 
         if ($createdCount === 0) {
@@ -1353,9 +1506,26 @@ class AdminController extends Controller
                 'email' => $email,
                 'phone' => $phone,
                 'commission' => $this->formatPercentage($this->commissionRate()),
+                'commission_rate' => (float) Setting::value('commission_rate', '3'),
                 'tax' => $this->formatPercentage($this->settingRate('tax_rate', 0)),
                 'currency' => $values['currency'] ?? '',
             ],
+            'commissionOverrides' => PlatformCommission::query()->whereIn('scope_type', ['seller', 'category'])->latest('effective_from')->limit(100)->get()->map(function (PlatformCommission $commission): array {
+                $name = $commission->scope_type === 'seller'
+                    ? User::query()->whereKey($commission->scope_id)->value('email')
+                    : Category::query()->whereKey($commission->scope_id)->value('name');
+
+                return [
+                    'id' => $commission->id,
+                    'scope_type' => $commission->scope_type,
+                    'scope_id' => $commission->scope_id,
+                    'name' => $name ?? 'Tidak tersedia',
+                    'rate' => $commission->rate_basis_points / 100,
+                    'effective_from' => $commission->effective_from?->format('d M Y H:i'),
+                ];
+            })->all(),
+            'commissionSellers' => User::query()->where('role', User::ROLE_SELLER)->orderBy('email')->get(['id', 'email'])->map(fn (User $seller) => ['id' => $seller->id, 'name' => $seller->email])->all(),
+            'commissionCategories' => Category::query()->orderBy('name')->get(['id', 'name'])->map(fn (Category $category) => ['id' => $category->id, 'name' => $category->name])->all(),
             'sections' => [
                 ['title' => 'Nama Marketplace', 'value' => $name ?: 'Belum diisi', 'status' => filled($name) ? 'Aktif' : 'Belum diisi'],
                 ['title' => 'Logo & Favicon', 'value' => filled($logo) ? 'Terupload' : 'Belum diupload', 'status' => filled($logo) ? 'Lengkap' : 'Belum diisi'],
@@ -1369,6 +1539,8 @@ class AdminController extends Controller
                 ['label' => 'Login Session', 'value' => filled($sessionLifetime) ? $sessionLifetime.' menit' : '-'],
                 ['label' => 'Role & Permission', 'value' => $roles ?: '-'],
             ],
+            'errors' => session('errors')?->getBag('default')->getMessages() ?? [],
+            'flash' => ['success' => session('success')],
         ]);
     }
 
@@ -1379,7 +1551,7 @@ class AdminController extends Controller
 
     private function commissionRate(): float
     {
-        return $this->settingRate('commission_rate', 5);
+        return $this->settingRate('commission_rate', 3);
     }
 
     private function umkmCommissionRate(): float

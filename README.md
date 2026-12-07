@@ -1,58 +1,105 @@
-<p align="center"><a href="https://laravel.com" target="_blank"><img src="https://raw.githubusercontent.com/laravel/art/master/logo-lockup/5%20SVG/2%20CMYK/1%20Full%20Color/laravel-logolockup-cmyk-red.svg" width="400" alt="Laravel Logo"></a></p>
+# Pasaraya
 
-<p align="center">
-<a href="https://github.com/laravel/framework/actions"><img src="https://github.com/laravel/framework/workflows/tests/badge.svg" alt="Build Status"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/dt/laravel/framework" alt="Total Downloads"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/v/laravel/framework" alt="Latest Stable Version"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/l/laravel/framework" alt="License"></a>
-</p>
+Pasaraya adalah marketplace multi-vendor berbasis Laravel 13, Inertia.js, React, dan PostgreSQL. Buyer berbelanja dari beberapa toko, seller mengelola katalog dan pesanan, sementara admin mengelola marketplace dan keuangan.
 
-## About Laravel
+## Persiapan lokal
 
-Laravel is a web application framework with expressive, elegant syntax. We believe development must be an enjoyable and creative experience to be truly fulfilling. Laravel takes the pain out of development by easing common tasks used in many web projects, such as:
-
-- [Simple, fast routing engine](https://laravel.com/docs/routing).
-- [Powerful dependency injection container](https://laravel.com/docs/container).
-- Multiple back-ends for [session](https://laravel.com/docs/session) and [cache](https://laravel.com/docs/cache) storage.
-- Expressive, intuitive [database ORM](https://laravel.com/docs/eloquent).
-- Database agnostic [schema migrations](https://laravel.com/docs/migrations).
-- [Robust background job processing](https://laravel.com/docs/queues).
-- [Real-time event broadcasting](https://laravel.com/docs/broadcasting).
-
-Laravel is accessible, powerful, and provides tools required for large, robust applications.
-
-## Learning Laravel
-
-Laravel has the most extensive and thorough [documentation](https://laravel.com/docs) and video tutorial library of all modern web application frameworks, making it a breeze to get started with the framework.
-
-In addition, [Laracasts](https://laracasts.com) contains thousands of video tutorials on a range of topics including Laravel, modern PHP, unit testing, and JavaScript. Boost your skills by digging into our comprehensive video library.
-
-You can also watch bite-sized lessons with real-world projects on [Laravel Learn](https://laravel.com/learn), where you will be guided through building a Laravel application from scratch while learning PHP fundamentals.
-
-## Agentic Development
-
-Laravel's predictable structure and conventions make it ideal for AI coding agents like Claude Code, Cursor, and GitHub Copilot. Install [Laravel Boost](https://laravel.com/docs/ai) to supercharge your AI workflow:
+Persyaratan: PHP 8.3+, Composer, Node.js/npm, PostgreSQL, dan ekstensi `pdo_pgsql`. `.env.example` menggunakan SQLite untuk setup sederhana; konfigurasi PostgreSQL lokal pada `.env` untuk lingkungan aplikasi.
 
 ```bash
-composer require laravel/boost --dev
-
-php artisan boost:install
+composer install
+cp .env.example .env
+php artisan key:generate
+npm install
+php artisan migrate --seed
+php artisan storage:link
 ```
 
-Boost provides your agent 15+ tools and skills that help agents build Laravel applications while following best practices.
+Jalankan aplikasi pada dua terminal:
 
-## Contributing
+```bash
+php artisan serve
+```
 
-Thank you for considering contributing to the Laravel framework! The contribution guide can be found in the [Laravel documentation](https://laravel.com/docs/contributions).
+```bash
+npm run dev
+```
 
-## Code of Conduct
+Jika `.env` sudah ada, jangan menimpanya dengan `.env.example`; pastikan `APP_KEY` dan koneksi database benar. Jalankan `php artisan optimize:clear` setelah mengubah konfigurasi environment yang pernah di-cache.
 
-In order to ensure that the Laravel community is welcoming to all, please review and abide by the [Code of Conduct](https://laravel.com/docs/contributions#code-of-conduct).
+## Akun demo lokal
 
-## Security Vulnerabilities
+`php artisan migrate --seed` membuat akun berikut melalui seeder:
 
-If you discover a security vulnerability within Laravel, please send an e-mail to Taylor Otwell via [taylor@laravel.com](mailto:taylor@laravel.com). All security vulnerabilities will be promptly addressed.
+| Peran | Email | Password lokal |
+| --- | --- | --- |
+| Admin | `admin@pasaraya.local` | `password123` |
+| Buyer | `buyer@pasaraya.local` | `password123` |
+| Buyer | `buyer2@pasaraya.local` | `password123` |
+| Buyer | `buyer3@pasaraya.local` | `password123` |
+| Buyer | `buyer4@pasaraya.local` | `password123` |
+| Seller | `seller@pasaraya.local` | `password123` |
+| Seller | `seller.batik@pasaraya.local` | `password123` |
+| Seller | `seller.kopi@pasaraya.local` | `password123` |
+| Seller | `seller.pending@pasaraya.local` | `password123` |
 
-## License
+Akun ini hanya untuk database lokal atau Sandbox yang aksesnya dibatasi. Ganti password sebelum membagikan aplikasi melalui tunnel atau jaringan publik. Jalankan ulang data demo dengan `php artisan db:seed`; seeder menggunakan data tetap dan tidak menghapus data yang sudah ada.
 
-The Laravel framework is open-sourced software licensed under the [MIT license](https://opensource.org/licenses/MIT).
+Seeder membuat 4 toko (3 aktif, 1 menunggu verifikasi), 6 kategori, 13 produk, 4 alamat buyer, favorit, dan skenario 8 pesanan dari pembayaran tertunda hingga selesai/dibatalkan. Data terkait mencakup pembayaran manual lokal, 4 pengiriman/pickup, ulasan pesanan selesai, chat, notifikasi, serta ledger wallet untuk pesanan yang dibayar. Status pembayaran `paid` pada data demo hanyalah fixture lokal untuk menampilkan alur dan saldo; seeder tidak membuat PaymentEvent, Snap token, maupun callback Midtrans dan bukan bukti transaksi sungguhan. Jangan jalankan seeder demo di production.
+
+## Demo checkout dan pembayaran Midtrans Sandbox
+
+Pembayaran demo dibuat lewat alur aplikasi dan diselesaikan di Sandbox Midtrans. Keranjang disimpan pada browser buyer, jadi langkah tambah produk perlu dilakukan setelah login di browser yang sama.
+
+1. Pastikan migration sudah selesai dan produk demo tampil pada `/products`.
+2. Login sebagai `buyer@pasaraya.local`, buka katalog, lalu tambahkan produk ke keranjang.
+3. Buka keranjang dan checkout. Periksa alamat, nama penerima, dan nomor telepon; backend menghitung ulang harga, diskon, ongkir, dan komisi.
+4. Buka `/orders`, pilih pesanan yang menunggu pembayaran, lalu mulai pembayaran Snap.
+5. Selesaikan pembayaran menggunakan metode dan instruksi uji yang disediakan dashboard Midtrans Sandbox.
+6. Tunggu notifikasi server Midtrans. Status order hanya berubah setelah backend memverifikasi signature notifikasi; redirect buyer saja tidak menandai pembayaran berhasil.
+7. Login sebagai seller untuk memproses pesanan dan memperbarui informasi pengiriman. Buyer mengonfirmasi pesanan diterima agar saldo seller berpindah dari pending ke available.
+8. Login admin untuk melihat riwayat pembayaran, ledger, dan komisi pada menu Pendapatan.
+
+Untuk notifikasi dari Midtrans saat aplikasi berjalan lokal, sediakan URL HTTPS publik melalui tunnel, misalnya `ngrok http 8000`. Atur Payment Notification URL pada dashboard Midtrans ke:
+
+```text
+https://<domain-tunnel-anda>/midtrans/notification
+```
+
+Set `APP_URL` ke URL aplikasi yang digunakan browser buyer. URL notifikasi harus menunjuk ke aplikasi yang sama dan dapat diakses Midtrans.
+
+## Environment Midtrans
+
+Isi `.env` dengan credential **Sandbox**:
+
+```env
+MIDTRANS_SERVER_KEY=SB-Mid-server-...
+MIDTRANS_CLIENT_KEY=SB-Mid-client-...
+MIDTRANS_SIGNATURE_KEY=<Signature Secret Key dari konfigurasi Midtrans>
+MIDTRANS_IS_PRODUCTION=false
+```
+
+`MIDTRANS_SERVER_KEY` hanya digunakan backend. `MIDTRANS_CLIENT_KEY` digunakan oleh Snap.js pada browser. `MIDTRANS_SIGNATURE_KEY` adalah Signature Secret Key untuk memvalidasi notifikasi; jangan menggantinya dengan Client Key. Jangan commit `.env` atau membagikan secret di tangkapan layar/log. Pastikan mode Sandbox tetap aktif selama demo.
+
+## Wallet seller dan payout
+
+Pendapatan seller dicatat melalui ledger. Pembayaran buyer masuk ke pending balance setelah notifikasi pembayaran valid. Saldo menjadi available setelah pesanan selesai. Verifikasi rekening saat ini merupakan pemeriksaan admin manual.
+
+Mode payout simulasi aktif secara default di environment `local` dan `testing` (`PAYOUT_DEMO_ENABLED=true`). Admin dapat memproses pengajuan untuk menampilkan status selesai dan memperbarui ledger demo; sistem tidak mengirim uang sungguhan. Set `PAYOUT_DEMO_ENABLED=false` untuk menonaktifkannya. Payout simulasi diblokir di production. Untuk transfer nyata, konfigurasi provider disbursement sungguhan melalui `PAYOUT_PROVIDER_CLASS`; jangan menyebut payout simulasi sebagai transfer bank berhasil. Lihat [FINANCE_WALLET_PAYOUTS.md](FINANCE_WALLET_PAYOUTS.md) untuk rincian ledger, komisi, refund, dan batas provider.
+
+## Pemeriksaan
+
+```bash
+php artisan route:list
+php artisan test
+npm run build
+```
+
+Feature test memakai database SQLite in-memory. Pastikan ekstensi `pdo_sqlite` tersedia sebelum menjalankan `php artisan test`; jangan arahkan test ke database PostgreSQL berisi data penting. Gambar katalog demo menggunakan file lokal di `public/images/producs`.
+
+## Batas fitur untuk demo
+
+- Pembayaran yang benar-benar diuji harus dibuat dan diselesaikan melalui Midtrans Sandbox; status `paid` pada fixture lokal bukan transaksi Midtrans.
+- Payout pada local/testing hanya simulasi; transfer bank nyata belum terhubung ke provider.
+- Pesan chat buyer–seller disimpan di database; pengiriman real-time/push tidak dikonfigurasi.
+- Refund otomatis hanya berlaku untuk jenis transaksi Midtrans yang didukung; jenis lain perlu ditinjau dan diproses melalui dashboard/provider.

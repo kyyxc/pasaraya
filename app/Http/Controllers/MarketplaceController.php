@@ -4,9 +4,15 @@ namespace App\Http\Controllers;
 
 use App\Models\Category;
 use App\Models\Conversation;
+use App\Models\Message;
+use App\Models\Order;
+use App\Models\OrderItem;
+use App\Models\Payment;
 use App\Models\Product;
 use App\Models\Promotion;
+use App\Models\Review;
 use App\Models\Store;
+use App\Models\User;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
 use Inertia\Inertia;
@@ -54,7 +60,10 @@ class MarketplaceController extends Controller
 
         $products = Product::query()
             ->with(['category', 'store', 'images'])
+            ->withAvg('reviews', 'rating')
+            ->withCount('reviews')
             ->where('status', Product::STATUS_ACTIVE)
+            ->whereHas('store', fn ($query) => $query->where('status', Store::STATUS_ACTIVE))
             ->orderByDesc('created_at')
             ->limit(6)
             ->get()
@@ -79,7 +88,10 @@ class MarketplaceController extends Controller
                 'name' => $category->name,
                 'slug' => $category->slug,
                 'description' => $category->description,
-                'items' => $category->products()->where('status', Product::STATUS_ACTIVE)->count(),
+                'items' => $category->products()
+                    ->where('status', Product::STATUS_ACTIVE)
+                    ->whereHas('store', fn ($query) => $query->where('status', Store::STATUS_ACTIVE))
+                    ->count(),
             ]);
 
         return Inertia::render('Categories', [
@@ -92,7 +104,10 @@ class MarketplaceController extends Controller
     {
         $query = Product::query()
             ->with(['category', 'store', 'images'])
-            ->where('status', Product::STATUS_ACTIVE);
+            ->withAvg('reviews', 'rating')
+            ->withCount('reviews')
+            ->where('status', Product::STATUS_ACTIVE)
+            ->whereHas('store', fn ($store) => $store->where('status', Store::STATUS_ACTIVE));
 
         if ($request->filled('q')) {
             $search = trim($request->string('q'));
@@ -133,7 +148,10 @@ class MarketplaceController extends Controller
                 'name' => $category->name,
                 'slug' => $category->slug,
                 'description' => $category->description,
-                'items' => $category->products()->where('status', Product::STATUS_ACTIVE)->count(),
+                'items' => $category->products()
+                    ->where('status', Product::STATUS_ACTIVE)
+                    ->whereHas('store', fn ($query) => $query->where('status', Store::STATUS_ACTIVE))
+                    ->count(),
             ]);
 
         return Inertia::render('Products', [
@@ -156,15 +174,61 @@ class MarketplaceController extends Controller
         ]);
     }
 
-    public function show(Product $product)
+    public function show(Request $request, Product $product)
     {
-        $product->load(['category', 'store', 'images']);
+        $product->load(['category', 'store', 'images', 'reviews.user', 'reviews.orderItem.order']);
+        abort_unless(
+            $product->status === Product::STATUS_ACTIVE
+                && $product->store?->status === Store::STATUS_ACTIVE,
+            404,
+        );
+        $product->loadAvg('reviews', 'rating')->loadCount('reviews');
+
+        $reviewableItems = collect();
+
+        if ($request->user()?->role === User::ROLE_BUYER) {
+            $reviewableItems = OrderItem::query()
+                ->where('product_id', $product->id)
+                ->whereHas('order', fn ($query) => $query
+                    ->where('buyer_id', $request->user()->id)
+                    ->where('status', Order::STATUS_COMPLETED)
+                    ->whereHas('payment', fn ($payment) => $payment->whereIn('status', [Payment::STATUS_PAID, Payment::STATUS_PARTIALLY_REFUNDED])))
+                ->whereDoesntHave('review')
+                ->with('order:id,order_number')
+                ->orderByDesc('id')
+                ->get()
+                ->map(fn (OrderItem $item) => [
+                    'id' => $item->id,
+                    'order_number' => $item->order?->order_number,
+                ]);
+        }
 
         return Inertia::render('ProductDetail', [
-            'product' => $this->serializeProduct($product),
+            'product' => array_merge($this->serializeProduct($product), [
+                'rating' => $product->reviews_avg_rating !== null ? round((float) $product->reviews_avg_rating, 1) : null,
+                'review_count' => (int) $product->reviews_count,
+                'reviews' => $product->reviews
+                    ->sortByDesc('created_at')
+                    ->take(30)
+                    ->values()
+                    ->map(fn (Review $review) => [
+                        'id' => $review->id,
+                        'rating' => (int) $review->rating,
+                        'comment' => $review->comment,
+                        'seller_reply' => $review->seller_reply,
+                        'seller_replied_at' => $review->seller_replied_at?->toISOString(),
+                        'created_at' => $review->created_at?->toISOString(),
+                        'buyer_name' => trim(($review->user?->first_name ?? '').' '.($review->user?->last_name ?? '')) ?: 'Pembeli',
+                        'order_number' => $review->orderItem?->order?->order_number,
+                    ])->all(),
+            ]),
+            'reviewable_items' => $reviewableItems,
             'related_products' => Product::query()
                 ->with(['category', 'store', 'images'])
+                ->withAvg('reviews', 'rating')
+                ->withCount('reviews')
                 ->where('status', Product::STATUS_ACTIVE)
+                ->whereHas('store', fn ($query) => $query->where('status', Store::STATUS_ACTIVE))
                 ->where('category_id', $product->category_id)
                 ->whereKeyNot($product->id)
                 ->limit(4)
@@ -219,37 +283,26 @@ class MarketplaceController extends Controller
             ->all();
 
         return Inertia::render('Deals', [
-            'message' => 'Promo hari ini',
+            'message' => 'Promo aktif',
             'deals' => $deals,
         ]);
     }
 
     public function store(Store $store)
     {
-        $store->load(['owner', 'products' => fn ($query) => $query->where('status', Product::STATUS_ACTIVE)->with(['category', 'images'])]);
+        abort_unless($store->status === Store::STATUS_ACTIVE, 404);
+
+        $store->load(['owner', 'products' => fn ($query) => $query
+            ->where('status', Product::STATUS_ACTIVE)
+            ->with(['category', 'images'])
+            ->withAvg('reviews', 'rating')
+            ->withCount('reviews')]);
 
         $products = $store->products
             ->sortByDesc('created_at')
             ->map(fn (Product $product) => $this->serializeProduct($product))
             ->values()
             ->all();
-
-        $chatMessages = [
-            [
-                'id' => 1,
-                'sender' => 'store',
-                'name' => $store->name,
-                'content' => 'Halo! Produk yang Anda lihat tersedia dan bisa dikirim hari ini. Mau cek stok atau kategori lain?',
-                'created_at' => now()->subMinutes(24)->toISOString(),
-            ],
-            [
-                'id' => 2,
-                'sender' => 'buyer',
-                'name' => auth()->user()?->first_name ?? 'Anda',
-                'content' => 'Saya ingin menanyakan apakah masih tersedia untuk produk unggulan ini.',
-                'created_at' => now()->subMinutes(18)->toISOString(),
-            ],
-        ];
 
         return Inertia::render('StoreProfile', [
             'store' => [
@@ -264,13 +317,18 @@ class MarketplaceController extends Controller
                 'owner_name' => trim(($store->owner?->first_name ?? '').' '.($store->owner?->last_name ?? '')) ?: ($store->owner?->email ?? 'Pemilik toko'),
             ],
             'products' => $products,
-            'chat_messages' => $chatMessages,
         ]);
     }
 
     public function chat(Request $request)
     {
         $user = $request->user();
+
+        Message::query()
+            ->where('is_read', false)
+            ->where('sender_id', '!=', $user->id)
+            ->whereHas('conversation', fn ($query) => $query->where('buyer_id', $user->id))
+            ->update(['is_read' => true, 'read_at' => now(), 'updated_at' => now()]);
 
         $conversations = Conversation::query()
             ->where('buyer_id', $user->id)
@@ -343,17 +401,19 @@ class MarketplaceController extends Controller
             'category_id' => $product->category_id,
             'category_name' => $product->category?->name,
             'category_slug' => $product->category?->slug,
-            'seller' => $product->store?->name ?? 'Pasaraya Seller',
+            'seller' => $product->store?->name ?? 'Nama toko tidak tersedia',
             'store_id' => $product->store_id,
             'store_slug' => $product->store?->slug,
-            'city' => $city ?: 'Local Market',
-            'badge' => $product->stock > 15 ? 'Popular' : ($product->stock > 8 ? 'Best seller' : 'New'),
+            'city' => $city ?: 'Lokasi tidak tersedia',
+            'badge' => $product->stock > 0 && $product->stock <= 5 ? 'Stok terbatas' : null,
             'image' => $primaryImage ?: '/images/producs/image_1.webp',
             'images' => $product->images->map(fn ($image) => [
                 'id' => $image->id,
                 'image' => $this->normalizeProductImage($image->image) ?: '/images/producs/image_1.webp',
                 'alt_text' => $image->alt_text,
             ])->values()->all(),
+            'rating' => $product->reviews_avg_rating !== null ? round((float) $product->reviews_avg_rating, 1) : null,
+            'review_count' => (int) ($product->reviews_count ?? 0),
         ];
     }
 

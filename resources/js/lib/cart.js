@@ -66,6 +66,45 @@ export function getCartCount(userId) {
     return getCartItems(userId).reduce((total, item) => total + Number(item.qty || 0), 0);
 }
 
+export function getCartGroups(items, deliveryFee, discountThreshold, discountAmount) {
+    const groups = new Map();
+
+    items.forEach((item) => {
+        const key = item.store_id
+            ? `store:${item.store_id}`
+            : item.store_slug
+                ? `slug:${item.store_slug}`
+                : `seller:${item.seller || 'pasaraya'}`;
+
+        if (!groups.has(key)) {
+            groups.set(key, {
+                key,
+                seller: item.seller || 'Pasaraya Seller',
+                items: [],
+            });
+        }
+
+        groups.get(key).items.push(item);
+    });
+
+    return [...groups.values()].map((group) => {
+        const subtotal = group.items.reduce(
+            (total, item) => total + Math.round(Number(item.price) || 0) * Number(item.qty || 0),
+            0,
+        );
+        const shipping = group.items.length > 0 ? deliveryFee : 0;
+        const discount = subtotal >= discountThreshold ? discountAmount : 0;
+
+        return {
+            ...group,
+            subtotal,
+            shipping,
+            discount,
+            total: Math.max(0, subtotal + shipping - discount),
+        };
+    });
+}
+
 export function addProductToCart(product, userId) {
     if (!userId) {
         return [];
@@ -78,12 +117,14 @@ export function addProductToCart(product, userId) {
     if (existingIndex >= 0) {
         items[existingIndex] = {
             ...items[existingIndex],
+            store_id: product?.store_id ?? items[existingIndex].store_id,
             store_slug: product?.store_slug ?? items[existingIndex].store_slug,
             qty: Number(items[existingIndex].qty || 0) + 1,
         };
     } else {
         items.push({
             id: productId,
+            store_id: product?.store_id ?? null,
             name: product?.name ?? 'Produk',
             seller: product?.seller ?? product?.store_name ?? 'Pasaraya',
             store_slug: product?.store_slug ?? null,

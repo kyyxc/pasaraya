@@ -40,7 +40,7 @@ class AuthController extends Controller
             'password' => ['required', 'string'],
         ]);
 
-        if (Auth::attempt($credentials, $request->boolean('remember'))) {
+        if (Auth::attempt([...$credentials, 'is_active' => true], $request->boolean('remember'))) {
             $request->session()->regenerate();
 
             $user = Auth::user();
@@ -246,6 +246,12 @@ class AuthController extends Controller
                 'is_staff' => false,
                 'date_joined' => now(),
                 'updated_at' => now(),
+            ]);
+        }
+
+        if (! $user->is_active) {
+            return redirect()->route('login')->withErrors([
+                'google' => 'Akun ini dinonaktifkan. Hubungi administrator.',
             ]);
         }
 

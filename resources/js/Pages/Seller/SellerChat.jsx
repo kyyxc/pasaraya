@@ -1,4 +1,4 @@
-import { Link } from '@inertiajs/react';
+import { Link, router, useForm, usePage } from '@inertiajs/react';
 import { MessageSquare, Phone, Search } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import ProfileMenu from '../../components/profile-menu';
@@ -19,12 +19,32 @@ export default function SellerChat({ auth, store = null, conversations = [], sel
     const user = auth?.user;
     const [localConversations, setLocalConversations] = useState(conversations);
     const [search, setSearch] = useState('');
-    const [draft, setDraft] = useState('');
+    const messageForm = useForm({ content: '' });
+    const { props } = usePage();
     const [selectedId, setSelectedId] = useState(selectedConversation?.id ?? conversations[0]?.id ?? null);
 
     useEffect(() => {
         setLocalConversations(conversations);
     }, [conversations]);
+
+    useEffect(() => {
+        const refreshConversations = () => {
+            if (document.visibilityState === 'visible') {
+                router.reload({
+                    only: ['conversations', 'selectedConversation'],
+                    preserveScroll: true,
+                    preserveState: true,
+                });
+            }
+        };
+        const interval = window.setInterval(refreshConversations, 5000);
+        document.addEventListener('visibilitychange', refreshConversations);
+
+        return () => {
+            window.clearInterval(interval);
+            document.removeEventListener('visibilitychange', refreshConversations);
+        };
+    }, []);
 
     useEffect(() => {
         if (!localConversations.length) {
@@ -67,37 +87,14 @@ export default function SellerChat({ auth, store = null, conversations = [], sel
     const handleSendMessage = (event) => {
         event.preventDefault();
 
-        const trimmed = draft.trim();
-        if (!trimmed || !activeConversation) {
+        if (!messageForm.data.content.trim() || !activeConversation || messageForm.processing) {
             return;
         }
 
-        const timestamp = new Date().toISOString();
-        const newMessage = {
-            id: Date.now(),
-            sender_id: user?.id ?? 999,
-            sender_name: 'Anda',
-            is_from_buyer: false,
-            content: trimmed,
-            created_at: timestamp,
-            is_read: true,
-        };
-
-        setLocalConversations((current) => current.map((conversation) => {
-            if (conversation.id !== activeConversation.id) {
-                return conversation;
-            }
-
-            return {
-                ...conversation,
-                last_message_at: timestamp,
-                last_message: trimmed,
-                unread_count: 0,
-                messages: [...(conversation.messages ?? []), newMessage],
-            };
-        }));
-
-        setDraft('');
+        messageForm.post(`/chat/conversations/${activeConversation.id}/messages`, {
+            preserveScroll: true,
+            onSuccess: () => messageForm.reset(),
+        });
     };
 
     return (
@@ -106,7 +103,7 @@ export default function SellerChat({ auth, store = null, conversations = [], sel
 
             <div className="lg:pl-72">
                 <header className="sticky top-0 z-20 border-b border-border bg-background/80 backdrop-blur-sm">
-                    <div className="mx-auto flex max-w-7xl items-center justify-between gap-4 px-4 py-4 sm:px-6 lg:px-8">
+                    <div className="mx-auto flex page-container items-center justify-between gap-4 page-gutter py-4">
                         <div>
                             <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-primary">Chat</p>
                             <h1 className="mt-1 text-2xl font-semibold text-foreground">Chat dengan Pembeli</h1>
@@ -120,7 +117,8 @@ export default function SellerChat({ auth, store = null, conversations = [], sel
                     </div>
                 </header>
 
-                <div className="mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-8">
+                <div className="mx-auto page-container page-gutter py-6">
+                    {props.flash?.success ? <p role="status" className="mb-4 rounded-xl border border-primary/20 bg-primary/5 p-3 text-sm text-primary">{props.flash.success}</p> : null}
                     {!conversations.length ? (
                         <section className="rounded-[28px] border border-dashed border-border bg-card p-12 text-center shadow-sm">
                             <MessageSquare className="mx-auto size-12 text-muted-foreground" />
@@ -198,8 +196,8 @@ export default function SellerChat({ auth, store = null, conversations = [], sel
                                                         className={[
                                                             'max-w-[80%] rounded-2xl border px-3 py-2.5 shadow-sm',
                                                             message.is_from_buyer
-                                                                ? 'border-border bg-background text-black'
-                                                                : 'border-primary/20 bg-primary/5 text-black',
+                                                                ? 'border-border bg-background text-foreground'
+                                                                : 'border-primary/20 bg-primary/5 text-foreground',
                                                         ].join(' ')}
                                                     >
                                                         <p className="text-[11px] font-medium uppercase tracking-[0.12em] text-muted-foreground">
@@ -215,8 +213,8 @@ export default function SellerChat({ auth, store = null, conversations = [], sel
                                         <form onSubmit={handleSendMessage} className="border-t border-border bg-background p-4">
                                             <div className="flex items-end gap-3">
                                                 <textarea
-                                                    value={draft}
-                                                    onChange={(event) => setDraft(event.target.value)}
+                                                    value={messageForm.data.content}
+                                                    onChange={(event) => messageForm.setData('content', event.target.value)}
                                                     rows={2}
                                                     placeholder="Ketik balasan Anda..."
                                                     className="min-h-[48px] flex-1 resize-none rounded-2xl border border-border bg-background px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground focus:border-primary focus:outline-none"
@@ -224,11 +222,12 @@ export default function SellerChat({ auth, store = null, conversations = [], sel
                                                 <button
                                                     type="submit"
                                                     className="inline-flex items-center justify-center rounded-2xl bg-primary px-4 py-2.5 text-sm font-medium text-primary-foreground transition hover:bg-primary/90 disabled:cursor-not-allowed disabled:opacity-60"
-                                                    disabled={!draft.trim()}
+                                                    disabled={!messageForm.data.content.trim() || messageForm.processing}
                                                 >
-                                                    Kirim
+                                                    {messageForm.processing ? 'Mengirim...' : 'Kirim'}
                                                 </button>
                                             </div>
+                                            {messageForm.errors.content ? <p role="alert" className="mt-2 text-xs text-destructive">{messageForm.errors.content}</p> : null}
                                         </form>
                                     </>
                                 ) : null}

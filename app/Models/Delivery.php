@@ -19,12 +19,17 @@ class Delivery extends Model
         'delivery_notes',
         'scheduled_at',
         'handed_over_at',
+        'carrier',
+        'tracking_number',
+        'tracking_url',
+        'shipped_at',
     ];
 
     protected $casts = [
         'delivery_fee' => 'decimal:2',
         'scheduled_at' => 'datetime',
         'handed_over_at' => 'datetime',
+        'shipped_at' => 'datetime',
     ];
 
     public const METHOD_PICKUP = 'pickup';

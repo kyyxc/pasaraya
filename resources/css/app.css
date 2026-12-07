@@ -57,6 +57,72 @@
 }
 
 :root {
+    --page-gutter: 1rem;
+    --page-container-standard: 80rem;
+    --page-container-medium: 72rem;
+    --page-container-wide: 93.75rem;
+    --page-container-narrow: 64rem;
+    --page-container-compact: 75rem;
+    --page-container-xwide: 100rem;
+    --page-section-space: 1.5rem;
+    --page-component-space: 1rem;
+}
+
+@media (min-width: 640px) {
+    :root {
+        --page-gutter: 1.5rem;
+    }
+}
+
+@media (min-width: 1024px) {
+    :root {
+        --page-gutter: 2rem;
+    }
+}
+
+@layer utilities {
+    .page-gutter {
+        padding-inline: var(--page-gutter);
+    }
+
+    .page-container {
+        width: 100%;
+        max-width: var(--page-container-standard);
+        margin-inline: auto;
+    }
+
+    .page-container-wide {
+        width: 100%;
+        max-width: var(--page-container-wide);
+        margin-inline: auto;
+    }
+
+    .page-container-narrow {
+        width: 100%;
+        max-width: var(--page-container-narrow);
+        margin-inline: auto;
+    }
+
+    .page-container-medium {
+        width: 100%;
+        max-width: var(--page-container-medium);
+        margin-inline: auto;
+    }
+
+    .page-container-compact {
+        width: 100%;
+        max-width: var(--page-container-compact);
+        margin-inline: auto;
+    }
+
+    .page-container-xwide {
+        width: 100%;
+        max-width: var(--page-container-xwide);
+        margin-inline: auto;
+    }
+}
+
+:root {
     --background: #F8FAFC;
     --foreground: #0F172A;
     --card: #FFFFFF;

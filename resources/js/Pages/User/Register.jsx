@@ -4,7 +4,6 @@ import {
     Check,
     Mail,
     MapPin,
-    PackageCheck,
     Phone,
     ShieldCheck,
     Store,
@@ -52,7 +51,7 @@ export default function Register({ message = 'Silakan daftar', auth, errors = {}
 
     return (
         <main className="min-h-screen bg-background text-foreground">
-            <div className="mx-auto grid min-h-screen max-w-7xl gap-8 px-4 py-6 sm:px-6 lg:grid-cols-[0.95fr_1.05fr] lg:px-8 lg:py-10">
+            <div className="mx-auto grid min-h-screen page-container gap-8 page-gutter py-6 lg:grid-cols-[0.95fr_1.05fr] lg:py-10">
                 <section className="flex items-center justify-center">
                     <div className="w-full max-w-xl rounded-[28px] border border-border bg-card p-6 shadow-sm sm:p-8">
                         {/* Selector Tab: Pembeli vs Penjual */}
@@ -310,18 +309,6 @@ export default function Register({ message = 'Silakan daftar', auth, errors = {}
                             </div>
                         </div>
 
-                        <div className="rounded-2xl border border-border bg-background p-4">
-                            <div className="flex items-center justify-between gap-4">
-                                <div>
-                                    <p className="text-sm font-medium text-foreground">Status marketplace</p>
-                                    <p className="text-xs text-muted-foreground">Penjual aktif minggu ini</p>
-                                </div>
-                                <div className="flex items-center gap-2 text-primary">
-                                    <PackageCheck className="size-5" />
-                                    <span className="text-lg font-semibold">2.8k+</span>
-                                </div>
-                            </div>
-                        </div>
                     </div>
                 </section>
             </div>

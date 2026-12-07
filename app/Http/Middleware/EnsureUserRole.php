@@ -17,7 +17,13 @@ class EnsureUserRole
             abort(401, 'Authentication required.');
         }
 
-        if (empty($roles) || ! in_array(Auth::user()->role, $roles, true)) {
+        $user = Auth::user();
+
+        if (! $user->is_active) {
+            abort(403, 'This account is inactive.');
+        }
+
+        if (empty($roles) || ! in_array($user->role, $roles, true)) {
             abort(403, 'You do not have permission to access this page.');
         }
 

@@ -50,4 +50,27 @@ class RoleAccessTest extends TestCase
         ])
             ->assertRedirect(route('admin.dashboard'));
     }
+
+    public function test_inactive_buyer_cannot_log_in_or_access_buyer_pages(): void
+    {
+        $buyer = User::factory()->buyer()->create([
+            'email' => 'inactive@example.com',
+            'password' => bcrypt('password'),
+            'is_active' => false,
+        ]);
+
+        $this->from(route('login'))->post(route('login.store'), [
+            'email' => $buyer->email,
+            'password' => 'password',
+        ])->assertSessionHasErrors('email');
+
+        $this->actingAs($buyer)->get(route('home'))->assertForbidden();
+    }
+
+    public function test_inactive_seller_cannot_access_seller_pages(): void
+    {
+        $seller = User::factory()->seller()->create(['is_active' => false]);
+
+        $this->actingAs($seller)->get(route('seller.dashboard'))->assertForbidden();
+    }
 }

@@ -1,4 +1,5 @@
-import { Link } from '@inertiajs/react';
+import { Link, router } from '@inertiajs/react';
+import MarketplaceNavigation from '../../components/marketplace-navigation';
 import { BadgeCheck, CalendarDays, Lock, Mail, Phone, ShieldCheck, UserCircle } from 'lucide-react';
 
 const formatDate = (value) => {
@@ -23,7 +24,7 @@ export default function Profile({ message = 'Selamat datang di profil Anda', use
     return (
         <main className="min-h-screen bg-background text-foreground">
             <header className="border-b border-border bg-background/80 backdrop-blur-sm">
-                <div className="mx-auto flex max-w-7xl items-center justify-between px-4 py-4 sm:px-6 lg:px-8">
+                <div className="mx-auto flex page-container items-center justify-between page-gutter py-4">
                     <Link href="/" className="flex items-center gap-3">
                         <img src="/images/logo.png" alt="Pasaraya logo" className="size-10 rounded-xl border border-border bg-background object-contain p-1.5" />
                         <div>
@@ -32,9 +33,7 @@ export default function Profile({ message = 'Selamat datang di profil Anda', use
                         </div>
                     </Link>
                     <div className="flex items-center gap-3">
-                        <Link href="/products" className="text-sm font-medium text-muted-foreground hover:text-primary">
-                            Marketplace
-                        </Link>
+                        <MarketplaceNavigation />
                         <form method="post" action="/logout">
                             <input type="hidden" name="_token" value={typeof document !== 'undefined' ? document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') ?? '' : ''} />
                             <button type="submit" className="rounded-full border border-border bg-background px-3 py-2 text-sm font-medium text-foreground hover:border-primary/40 hover:text-primary">
@@ -45,27 +44,31 @@ export default function Profile({ message = 'Selamat datang di profil Anda', use
                 </div>
             </header>
 
-            <section className="mx-auto max-w-5xl px-4 py-8 sm:px-6 lg:px-8">
-                <div className="rounded-[30px] border border-border bg-card p-6 shadow-sm sm:p-8">
-                    <div className="flex flex-col gap-6 md:flex-row md:items-center md:justify-between">
-                        <div className="flex items-center gap-4">
-                            <div className="flex size-16 items-center justify-center rounded-full bg-primary/10 text-2xl font-semibold text-primary">
+            <section className="mx-auto page-container page-gutter py-8 sm:py-10">
+                <div className="overflow-hidden rounded-[30px] border border-border bg-card shadow-sm">
+                    <div className="flex flex-col gap-6 bg-gradient-to-br from-primary/10 via-card to-card p-6 sm:p-8 md:flex-row md:items-center md:justify-between">
+                        <div className="flex min-w-0 items-center gap-4">
+                            <div className="flex size-16 shrink-0 items-center justify-center rounded-2xl bg-primary/10 text-2xl font-semibold text-primary ring-1 ring-primary/15 sm:size-20">
                                 {initials}
                             </div>
-                            <div>
-                                <p className="text-sm font-medium uppercase tracking-[0.2em] text-primary">Profil</p>
-                                <h1 className="mt-2 text-3xl font-semibold tracking-tight text-foreground">{message}</h1>
+                            <div className="min-w-0">
+                                <p className="text-sm font-semibold uppercase tracking-[0.18em] text-primary">Profil & akun</p>
+                                <h1 className="mt-1 truncate text-2xl font-semibold tracking-tight text-foreground sm:text-3xl">{fullName}</h1>
+                                <p className="mt-1 truncate text-sm text-muted-foreground">{user?.email}</p>
                             </div>
                         </div>
-                        <div className="inline-flex items-center gap-2 rounded-full border border-primary/20 bg-primary/5 px-3 py-1.5 text-sm font-medium text-primary">
-                            <BadgeCheck className="size-4" />
-                            {user?.is_active ? 'Akun aktif' : 'Status akun tidak tersedia'}
+                        <div className="flex flex-col items-start gap-3 md:items-end">
+                            <div className="inline-flex items-center gap-2 rounded-full border border-primary/20 bg-primary/5 px-3 py-1.5 text-sm font-medium text-primary">
+                                <BadgeCheck className="size-4" />
+                                {user?.is_active ? 'Akun aktif' : 'Status akun tidak tersedia'}
+                            </div>
+                            <p className="max-w-lg text-sm leading-6 text-muted-foreground md:text-right">{message}. Kelola informasi, keamanan, dan aktivitas akun Anda di sini.</p>
                         </div>
                     </div>
                 </div>
             </section>
 
-            <section className="mx-auto grid max-w-5xl gap-6 px-4 pb-12 sm:px-6 lg:grid-cols-[0.95fr_1.05fr] lg:px-8">
+            <section className="mx-auto grid page-container gap-6 page-gutter pb-12 lg:grid-cols-[0.85fr_1.15fr]">
                 <div className="space-y-6">
                     <div className="rounded-[28px] border border-border bg-card p-6 shadow-sm">
                         <div className="flex items-center gap-3">
@@ -89,6 +92,10 @@ export default function Profile({ message = 'Selamat datang di profil Anda', use
                                 </p>
                             </div>
                         </div>
+                        <div className="mt-5 grid gap-2 sm:grid-cols-2">
+                            <Link href="/favorites" className="rounded-xl border border-border px-3 py-2.5 text-center text-sm font-medium hover:border-primary/40 hover:text-primary">Produk favorit</Link>
+                            <Link href="/addresses" className="rounded-xl border border-border px-3 py-2.5 text-center text-sm font-medium hover:border-primary/40 hover:text-primary">Buku alamat</Link>
+                        </div>
                     </div>
 
                     <div className="rounded-[28px] border border-border bg-card p-6 shadow-sm">
@@ -105,9 +112,12 @@ export default function Profile({ message = 'Selamat datang di profil Anda', use
                                     <div key={item.id} className="rounded-2xl border border-border bg-background p-4">
                                         <div className="flex items-center justify-between gap-3">
                                             <p className="text-sm font-semibold text-foreground">{item.title}</p>
-                                            <span className="rounded-full bg-primary/10 px-2 py-0.5 text-[10px] font-medium uppercase tracking-[0.12em] text-primary">
-                                                {item.type}
-                                            </span>
+                                            <div className="flex shrink-0 items-center gap-2">
+                                                <span className={`rounded-full px-2 py-0.5 text-[10px] font-medium uppercase tracking-[0.12em] ${item.is_read ? 'bg-muted text-muted-foreground' : 'bg-primary/10 text-primary'}`}>
+                                                    {item.is_read ? item.type : 'Baru'}
+                                                </span>
+                                                {!item.is_read && item.can_mark_read ? <button type="button" onClick={() => router.patch(`/notifications/${item.id}/read`, {}, { preserveScroll: true })} className="text-xs font-medium text-primary hover:underline">Tandai dibaca</button> : null}
+                                            </div>
                                         </div>
                                         <p className="mt-2 text-sm leading-6 text-muted-foreground">{item.message}</p>
                                         <div className="mt-3 flex items-center justify-between text-[11px] text-muted-foreground">

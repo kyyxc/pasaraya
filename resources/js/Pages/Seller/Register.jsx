@@ -9,12 +9,9 @@ import {
     LockKeyhole,
     Mail,
     MapPin,
-    PackageCheck,
     Phone,
-    ShieldCheck,
     Sparkles,
     Store,
-    TrendingUp,
     User,
 } from 'lucide-react';
 import { useState } from 'react';
@@ -78,7 +75,7 @@ export default function SellerRegister({ message = 'Daftar sebagai pemilik toko'
 
     return (
         <main className="min-h-screen bg-background text-foreground">
-            <div className="mx-auto grid min-h-screen max-w-7xl gap-8 px-4 py-6 sm:px-6 lg:grid-cols-[1.05fr_0.95fr] lg:px-8 lg:py-10">
+            <div className="mx-auto grid min-h-screen page-container gap-8 page-gutter py-6 lg:grid-cols-[1.05fr_0.95fr] lg:py-10">
                 <section className="flex items-center justify-center">
                     <div className="w-full max-w-xl rounded-[28px] border border-border bg-card p-6 shadow-sm sm:p-8">
                         {/* Selector Tab: Pembeli vs Penjual */}
@@ -390,23 +387,6 @@ export default function SellerRegister({ message = 'Daftar sebagai pemilik toko'
                             </div>
                         </div>
 
-                        <div className="rounded-2xl border border-border bg-background p-4">
-                            <div className="flex items-center justify-between gap-4">
-                                <div className="flex items-center gap-3">
-                                    <div className="flex size-10 items-center justify-center rounded-xl bg-primary/10 text-primary">
-                                        <Store className="size-5" />
-                                    </div>
-                                    <div>
-                                        <p className="text-sm font-medium text-foreground">2.8k+ Toko Lokal Aktif</p>
-                                        <p className="text-xs text-muted-foreground">Telah bergabung dan berkembang di Pasaraya</p>
-                                    </div>
-                                </div>
-                                <div className="flex items-center gap-1.5 text-primary">
-                                    <ShieldCheck className="size-5" />
-                                    <span className="text-sm font-semibold">Terverifikasi</span>
-                                </div>
-                            </div>
-                        </div>
                     </div>
                 </section>
             </div>

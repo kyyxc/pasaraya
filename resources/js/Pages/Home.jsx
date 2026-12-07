@@ -1,22 +1,20 @@
-import { Link, router } from '@inertiajs/react';
+import { Link, router, usePage } from '@inertiajs/react';
+import MarketplaceNavigation from '../components/marketplace-navigation';
 import {
     ArrowRight,
-    BadgeCheck,
     ChevronRight,
     Heart,
-    Menu,
     Search,
     ShoppingCart,
     Sparkles,
     Star,
+    Store,
     Truck,
     User,
-    X,
 } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import ProfileMenu from '../components/profile-menu';
 import SellerLink from '../components/seller-link';
-import { Button } from '../components/ui/button';
 import { addProductToCart, clearGuestCart, getCartCount } from '../lib/cart';
 
 const formatPrice = (amount) =>
@@ -28,7 +26,8 @@ const formatPrice = (amount) =>
 
 export default function Home({ message = 'Selamat datang di Pasaraya', auth, categories: categoryList = [], banners: bannerList = [], products: productList = [] }) {
     const user = auth?.user;
-    const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+    const { props } = usePage();
+    const favoriteIds = props.favorite_product_ids ?? [];
     const [searchQuery, setSearchQuery] = useState('');
     const [selectedCategory, setSelectedCategory] = useState('all');
     const [cartCount, setCartCount] = useState(() => (user ? getCartCount(user.id) : 0));
@@ -90,19 +89,26 @@ export default function Home({ message = 'Selamat datang di Pasaraya', auth, cat
         setCartCount(nextItems.reduce((total, item) => total + Number(item.qty || 0), 0));
     };
 
-    const handleRequireAuth = () => {
+    const handleToggleFavorite = (productId) => {
         if (!user) {
             router.visit('/login');
             return;
         }
+
+        const isFavorite = favoriteIds.includes(Number(productId)) || favoriteIds.includes(productId);
+        if (isFavorite) {
+            router.delete(`/favorites/${productId}`, { preserveScroll: true, preserveState: true });
+        } else {
+            router.post(`/favorites/${productId}`, {}, { preserveScroll: true, preserveState: true });
+        }
     };
 
-    const trending = useMemo(() => products.slice(0, 4).map((product) => product.name), [products]);
+    const latestProducts = useMemo(() => products.slice(0, 4), [products]);
 
     return (
         <main className="min-h-screen bg-background text-foreground">
             <header className="sticky top-0 z-20 border-b border-border bg-background/80 backdrop-blur-sm">
-                <div className="mx-auto flex max-w-7xl items-center justify-between gap-4 px-4 py-3 sm:px-6 lg:px-8">
+                <div className="mx-auto flex page-container items-center justify-between gap-4 page-gutter py-3">
                     <Link href="/" className="flex items-center gap-3">
                         <img
                             src="/images/logo.png"
@@ -115,13 +121,7 @@ export default function Home({ message = 'Selamat datang di Pasaraya', auth, cat
                         </div>
                     </Link>
 
-                    <nav className="hidden items-center gap-6 text-sm font-medium text-muted-foreground md:flex">
-                        <Link href="/" className="text-foreground">Beranda</Link>
-                        <Link href="/products">Produk</Link>
-                        <Link href="/categories">Kategori</Link>
-                        <Link href="/sell">Jual</Link>
-                        <Link href="/deals">Promo</Link>
-                    </nav>
+                    <MarketplaceNavigation />
 
                     <div className="hidden flex-1 max-w-xl items-center rounded-full border border-border bg-card px-3 py-2 shadow-sm md:flex">
                         <Search className="mr-2 size-4 text-muted-foreground" />
@@ -135,16 +135,7 @@ export default function Home({ message = 'Selamat datang di Pasaraya', auth, cat
                     </div>
 
                     <div className="flex items-center gap-2 sm:gap-3">
-                        <Button
-                            type="button"
-                            variant="ghost"
-                            size="icon"
-                            className="rounded-full md:hidden"
-                            aria-label={mobileMenuOpen ? 'Tutup menu' : 'Buka menu'}
-                            onClick={() => setMobileMenuOpen((current) => !current)}
-                        >
-                            {mobileMenuOpen ? <X className="size-4" /> : <Menu className="size-4" />}
-                        </Button>
+
                         <Link
                             href={user ? '/cart' : '/login'}
                             className="inline-flex items-center rounded-full border border-border bg-background px-2.5 py-2 text-sm font-medium text-foreground transition hover:border-primary/30 hover:text-primary"
@@ -161,20 +152,10 @@ export default function Home({ message = 'Selamat datang di Pasaraya', auth, cat
                     </div>
                 </div>
 
-                {mobileMenuOpen ? (
-                    <div className="border-t border-border bg-card md:hidden">
-                        <nav className="mx-auto flex max-w-7xl flex-col gap-2 px-4 py-3 text-sm font-medium text-muted-foreground sm:px-6">
-                            <Link href="/" className="rounded-lg px-2 py-2 text-foreground">Beranda</Link>
-                            <Link href="/products" className="rounded-lg px-2 py-2">Produk</Link>
-                            <Link href="/categories" className="rounded-lg px-2 py-2">Kategori</Link>
-                            <Link href="/sell" className="rounded-lg px-2 py-2">Jual</Link>
-                            <Link href="/deals" className="rounded-lg px-2 py-2">Promo</Link>
-                        </nav>
-                    </div>
-                ) : null}
+
             </header>
 
-            <section className="mx-auto max-w-7xl px-4 pb-8 pt-6 sm:px-6 lg:px-8">
+            <section className="mx-auto page-container page-gutter pb-8 pt-6">
                 <div className="overflow-hidden rounded-[30px] border border-border bg-card shadow-sm">
                     <div className="grid gap-8 p-6 sm:p-8 lg:grid-cols-[1.15fr_0.85fr] lg:p-10">
                         <div className="flex flex-col justify-center">
@@ -201,12 +182,12 @@ export default function Home({ message = 'Selamat datang di Pasaraya', auth, cat
 
                             <div className="mt-8 flex flex-wrap items-center gap-5 text-sm text-muted-foreground">
                                 <div className="flex items-center gap-2">
-                                    <BadgeCheck className="size-4 text-primary" />
-                                    Penjual terverifikasi
+                                    <Store className="size-4 text-primary" />
+                                    Toko aktif di Pasaraya
                                 </div>
                                 <div className="flex items-center gap-2">
                                     <Truck className="size-4 text-primary" />
-                                    Pengiriman hari yang sama
+                                    Informasi pengiriman dari toko
                                 </div>
                             </div>
                         </div>
@@ -214,25 +195,25 @@ export default function Home({ message = 'Selamat datang di Pasaraya', auth, cat
                         <div className="rounded-[28px] border border-border bg-gradient-to-br from-primary/10 via-background to-muted p-5">
                             <div className="flex items-center justify-between gap-3">
                                 <div>
-                                    <p className="text-sm font-medium text-primary">Pilihan terbaik</p>
-                                    <p className="text-2xl font-semibold text-foreground">Minggu ini</p>
+                                    <p className="text-sm font-medium text-primary">Katalog Pasaraya</p>
+                                    <p className="text-2xl font-semibold text-foreground">Produk terbaru</p>
                                 </div>
                                 <div className="rounded-full bg-background px-2.5 py-1 text-xs font-medium text-primary ring-1 ring-inset ring-border">
-                                    Langsung
+                                    Terbaru
                                 </div>
                             </div>
 
                             <div className="mt-5 space-y-3">
-                                {trending.map((item, index) => (
-                                    <div key={item} className="flex items-center justify-between rounded-2xl border border-border bg-background/70 px-3 py-2.5">
+                                {latestProducts.map((product, index) => (
+                                    <Link href={`/products/${product.id}`} key={product.id} className="flex items-center justify-between rounded-2xl border border-border bg-background/70 px-3 py-2.5 transition hover:border-primary/40">
                                         <div className="flex items-center gap-3">
                                             <div className="flex size-8 items-center justify-center rounded-xl bg-primary/10 text-sm font-semibold text-primary">
                                                 {index + 1}
                                             </div>
-                                            <span className="text-sm font-medium text-foreground">{item}</span>
+                                            <span className="text-sm font-medium text-foreground">{product.name}</span>
                                         </div>
                                         <ChevronRight className="size-4 text-muted-foreground" />
-                                    </div>
+                                    </Link>
                                 ))}
                             </div>
                         </div>
@@ -241,11 +222,11 @@ export default function Home({ message = 'Selamat datang di Pasaraya', auth, cat
             </section>
 
             {banners.length > 0 ? (
-                <section className="mx-auto max-w-7xl px-4 pb-8 sm:px-6 lg:px-8">
+                <section className="mx-auto page-container page-gutter pb-8">
                     <div className="flex items-center justify-between gap-4 pb-4">
                         <div>
                             <p className="text-sm font-medium uppercase tracking-[0.2em] text-primary">Promo</p>
-                            <h2 className="mt-2 text-2xl font-semibold tracking-tight">Banner pilihan hari ini</h2>
+                            <h2 className="mt-2 text-2xl font-semibold tracking-tight">Promo yang sedang berlangsung</h2>
                         </div>
                     </div>
 
@@ -279,7 +260,7 @@ export default function Home({ message = 'Selamat datang di Pasaraya', auth, cat
                 </section>
             ) : null}
 
-            <section className="mx-auto max-w-7xl px-4 pb-8 sm:px-6 lg:px-8">
+            <section className="mx-auto page-container page-gutter pb-8">
                 <div className="flex items-center justify-between gap-4">
                     <div>
                         <p className="text-sm font-medium uppercase tracking-[0.2em] text-primary">Kategori</p>
@@ -313,11 +294,11 @@ export default function Home({ message = 'Selamat datang di Pasaraya', auth, cat
                 </div>
             </section>
 
-            <section className="mx-auto max-w-7xl px-4 pb-12 sm:px-6 lg:px-8">
+            <section className="mx-auto page-container page-gutter pb-12">
                 <div className="flex items-center justify-between gap-4">
                     <div>
-                        <p className="text-sm font-medium uppercase tracking-[0.2em] text-primary">Unggulan</p>
-                        <h2 className="mt-2 text-2xl font-semibold tracking-tight">Produk populer</h2>
+                        <p className="text-sm font-medium uppercase tracking-[0.2em] text-primary">Katalog</p>
+                        <h2 className="mt-2 text-2xl font-semibold tracking-tight">Produk terbaru</h2>
                     </div>
                     <Link href="/products" className="text-sm font-medium text-primary hover:underline">
                         Lihat lebih banyak
@@ -331,10 +312,10 @@ export default function Home({ message = 'Selamat datang di Pasaraya', auth, cat
                                 <div className="relative h-48 overflow-hidden bg-primary/5 p-4">
                                     <div className="absolute right-3 top-3 flex items-center gap-1 rounded-full bg-background/90 px-2 py-1 text-[11px] font-medium text-foreground ring-1 ring-border">
                                         <Star className="size-3 fill-current text-amber-400" />
-                                        {(product.rating ?? 4.8).toFixed(1)}
+                                        {product.rating == null ? 'Baru' : `${Number(product.rating).toFixed(1)} (${product.review_count || 0})`}
                                     </div>
                                     <div className="absolute left-3 top-3 rounded-full bg-background/90 px-2.5 py-1 text-[10px] font-semibold uppercase tracking-[0.12em] text-primary ring-1 ring-border">
-                                        {product.badge || 'Populer'}
+                                        {product.badge || 'Produk lokal'}
                                     </div>
                                     <div className="absolute bottom-3 left-3 right-3 flex h-16 items-end justify-between rounded-2xl bg-background/75 p-3 ring-1 ring-border backdrop-blur-sm">
                                         <div>
@@ -347,11 +328,11 @@ export default function Home({ message = 'Selamat datang di Pasaraya', auth, cat
                                         </div>
                                         <button
                                             type="button"
-                                            onClick={handleRequireAuth}
-                                            aria-label="Simpan ke favorit"
-                                            className="flex size-8 items-center justify-center rounded-full bg-background text-muted-foreground shadow-sm ring-1 ring-border transition hover:text-primary"
+                                            onClick={() => handleToggleFavorite(product.id)}
+                                            aria-label={favoriteIds.includes(Number(product.id)) || favoriteIds.includes(product.id) ? 'Hapus dari favorit' : 'Simpan ke favorit'}
+                                            className={`flex size-8 items-center justify-center rounded-full bg-background shadow-sm ring-1 ring-border transition hover:text-primary ${favoriteIds.includes(Number(product.id)) || favoriteIds.includes(product.id) ? 'text-rose-500' : 'text-muted-foreground'}`}
                                         >
-                                            <Heart className="size-4" />
+                                            <Heart className={`size-4 ${favoriteIds.includes(Number(product.id)) || favoriteIds.includes(product.id) ? 'fill-current' : ''}`} />
                                         </button>
                                     </div>
                                     <Link href={`/products/${product.id}`} className="block h-full w-full">

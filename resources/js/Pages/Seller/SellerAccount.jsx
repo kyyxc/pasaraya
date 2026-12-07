@@ -1,4 +1,4 @@
-import { Link } from '@inertiajs/react';
+import { Link, router, useForm } from '@inertiajs/react';
 import {
     BadgeCheck,
     CalendarDays,
@@ -22,6 +22,7 @@ const formatDate = (value) => {
 };
 
 export default function SellerAccount({ user = null, store = null, notifications = [] }) {
+    const form = useForm({ first_name: user?.first_name ?? '', last_name: user?.last_name ?? '', email: user?.email ?? '', phone: user?.phone ?? '', current_password: '', password: '', password_confirmation: '' });
     const fullName = [user?.first_name, user?.last_name].filter(Boolean).join(' ') || 'Penjual Pasaraya';
     const initials = fullName
         .split(' ')
@@ -36,7 +37,7 @@ export default function SellerAccount({ user = null, store = null, notifications
 
             <div className="lg:pl-72">
                 <header className="sticky top-0 z-20 border-b border-border bg-background/80 backdrop-blur-sm">
-                    <div className="mx-auto flex max-w-7xl items-center justify-between gap-4 px-4 py-4 sm:px-6 lg:px-8">
+                    <div className="mx-auto flex page-container items-center justify-between gap-4 page-gutter py-4">
                         <div>
                             <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-primary">Akun</p>
                             <h1 className="mt-1 text-2xl font-semibold text-foreground">Profil & Akun</h1>
@@ -50,7 +51,7 @@ export default function SellerAccount({ user = null, store = null, notifications
                     </div>
                 </header>
 
-                <div className="mx-auto max-w-6xl px-4 py-6 sm:px-6 lg:px-8">
+                <div className="mx-auto page-container-medium page-gutter py-6">
                     <section className="rounded-[30px] border border-border bg-card p-6 shadow-sm sm:p-8">
                         <div className="flex flex-col gap-6 md:flex-row md:items-center md:justify-between">
                             <div className="flex items-center gap-4">
@@ -119,6 +120,7 @@ export default function SellerAccount({ user = null, store = null, notifications
                                                     <span>Target: {item.target}</span>
                                                     <span>{item.created_at}</span>
                                                 </div>
+                                                {!item.is_read && item.can_mark_read ? <button type="button" onClick={() => router.patch(`/seller/notifications/${item.id}/read`, {}, { preserveScroll: true })} className="mt-3 text-xs font-semibold text-primary">Tandai dibaca</button> : null}
                                             </div>
                                         ))
                                     ) : (
@@ -162,6 +164,11 @@ export default function SellerAccount({ user = null, store = null, notifications
 
                     <section className="mt-6 grid gap-6 lg:grid-cols-[1fr_1fr]">
                         <div className="rounded-[28px] border border-border bg-card p-6 shadow-sm">
+                            <h3 className="text-xl font-semibold text-foreground">Keuangan toko</h3>
+                            <p className="mt-3 text-sm text-muted-foreground">Lihat saldo tertunda dan tersedia, atur rekening bank, serta lacak seluruh transaksi dan pengajuan pencairan.</p>
+                            <Link href="/seller/wallet" className="mt-5 inline-flex rounded-full bg-primary px-4 py-2.5 text-sm font-medium text-primary-foreground">Buka saldo & payout</Link>
+                        </div>
+                        <div className="rounded-[28px] border border-border bg-card p-6 shadow-sm">
                             <div className="flex items-center gap-3">
                                 <Store className="size-5 text-primary" />
                                 <h3 className="text-xl font-semibold text-foreground">Toko</h3>
@@ -184,10 +191,21 @@ export default function SellerAccount({ user = null, store = null, notifications
 
                         <div className="rounded-[28px] border border-border bg-card p-6 shadow-sm">
                             <h3 className="text-xl font-semibold text-foreground">Pengaturan akun</h3>
-                            <div className="mt-6 space-y-4">
-                                <div className="rounded-2xl border border-dashed border-border bg-background p-4 text-sm text-muted-foreground">
-                                    Pengaturan profil dan perubahan data akun belum tersedia di backend yang saat ini berjalan. Tampilan ini bersifat informational sesuai struktur aplikasi yang ada.
+                            <form onSubmit={(event) => { event.preventDefault(); form.put('/seller/account', { preserveScroll: true, onSuccess: () => form.setData((data) => ({ ...data, current_password: '', password: '', password_confirmation: '' })) }); }} className="mt-6 space-y-4">
+                                <label className="block text-sm font-medium">Nama depan<input required maxLength={150} value={form.data.first_name} onChange={(event) => form.setData('first_name', event.target.value)} className="mt-1 w-full rounded-xl border border-border bg-background px-3 py-2" />{form.errors.first_name && <span className="text-xs text-destructive">{form.errors.first_name}</span>}</label>
+                                <label className="block text-sm font-medium">Nama belakang<input maxLength={150} value={form.data.last_name} onChange={(event) => form.setData('last_name', event.target.value)} className="mt-1 w-full rounded-xl border border-border bg-background px-3 py-2" /></label>
+                                <label className="block text-sm font-medium">Email<input type="email" required value={form.data.email} onChange={(event) => form.setData('email', event.target.value)} className="mt-1 w-full rounded-xl border border-border bg-background px-3 py-2" />{form.errors.email && <span className="text-xs text-destructive">{form.errors.email}</span>}</label>
+                                <label className="block text-sm font-medium">Telepon<input value={form.data.phone} onChange={(event) => form.setData('phone', event.target.value)} className="mt-1 w-full rounded-xl border border-border bg-background px-3 py-2" /></label>
+                                <div className="border-t border-border pt-4"><p className="text-sm font-medium">Ubah kata sandi <span className="font-normal text-muted-foreground">(opsional)</span></p>
+                                    <input type="password" autoComplete="current-password" placeholder="Kata sandi saat ini" value={form.data.current_password} onChange={(event) => form.setData('current_password', event.target.value)} className="mt-3 w-full rounded-xl border border-border bg-background px-3 py-2" />
+                                    <input type="password" autoComplete="new-password" minLength={8} placeholder="Kata sandi baru" value={form.data.password} onChange={(event) => form.setData('password', event.target.value)} className="mt-3 w-full rounded-xl border border-border bg-background px-3 py-2" />
+                                    <input type="password" autoComplete="new-password" placeholder="Ulangi kata sandi baru" value={form.data.password_confirmation} onChange={(event) => form.setData('password_confirmation', event.target.value)} className="mt-3 w-full rounded-xl border border-border bg-background px-3 py-2" />
+                                    {form.errors.password && <span className="text-xs text-destructive">{form.errors.password}</span>}
                                 </div>
+                                {form.wasSuccessful && <p className="text-sm text-primary">Perubahan akun tersimpan.</p>}
+                                <button disabled={form.processing} className="inline-flex w-full items-center justify-center rounded-full bg-primary px-4 py-3 text-sm font-semibold text-primary-foreground disabled:opacity-50">{form.processing ? 'Menyimpan…' : 'Simpan perubahan akun'}</button>
+                            </form>
+                            <div className="mt-5 space-y-4">
                                 <form method="post" action="/logout">
                                     <input type="hidden" name="_token" value={typeof document !== 'undefined' ? document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') ?? '' : ''} />
                                     <button

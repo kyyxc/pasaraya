@@ -20,7 +20,7 @@ export default function SellerStatistics({ auth, store = null, metrics = {}, sal
 
             <div className="lg:pl-72">
                 <header className="sticky top-0 z-20 border-b border-border bg-background/80 backdrop-blur-sm">
-                    <div className="mx-auto flex max-w-7xl items-center justify-between gap-4 px-4 py-4 sm:px-6 lg:px-8">
+                    <div className="mx-auto flex page-container items-center justify-between gap-4 page-gutter py-4">
                         <div>
                             <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-primary">Analitik</p>
                             <h1 className="mt-1 text-2xl font-semibold text-foreground">Statistik Penjualan</h1>
@@ -34,8 +34,9 @@ export default function SellerStatistics({ auth, store = null, metrics = {}, sal
                     </div>
                 </header>
 
-                <div className="mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-8">
-                    <div className="mb-6 flex flex-wrap gap-2">
+                <div className="mx-auto page-container page-gutter py-6">
+                    <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
+                        <div className="flex flex-wrap gap-2">
                         {[7, 30, 90].map((days) => (
                             <Link
                                 key={days}
@@ -50,6 +51,8 @@ export default function SellerStatistics({ auth, store = null, metrics = {}, sal
                                 {days} hari
                             </Link>
                         ))}
+                        </div>
+                        <a href="/seller/statistics/export" className="rounded-full border border-border bg-background px-4 py-2 text-sm font-medium hover:border-primary/40">Unduh laporan CSV</a>
                     </div>
 
                     <section className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">

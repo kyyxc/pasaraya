@@ -1,5 +1,7 @@
 import { Link, router } from '@inertiajs/react';
-import { ArrowRight, MapPin, MessageCircle, Send, ShoppingCart, Star, Store as StoreIcon } from 'lucide-react';
+import MarketplaceNavigation from '../components/marketplace-navigation';
+import PageBreadcrumbs from '../components/page-breadcrumbs';
+import { ArrowRight, MapPin, MessageCircle, ShoppingCart, Star, Store as StoreIcon } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import ProfileMenu from '../components/profile-menu';
 import { Button } from '../components/ui/button';
@@ -28,10 +30,8 @@ const getPrimaryImage = (product) => {
     return '/images/producs/image_1.webp';
 };
 
-export default function StoreProfile({ auth, store = null, products = [], chat_messages = [] }) {
+export default function StoreProfile({ auth, store = null, products = [] }) {
     const user = auth?.user;
-    const [messages, setMessages] = useState(Array.isArray(chat_messages) ? chat_messages : []);
-    const [draft, setDraft] = useState('');
     const [cartCount, setCartCount] = useState(() => (user ? getCartCount(user.id) : 0));
 
     useEffect(() => {
@@ -55,36 +55,10 @@ export default function StoreProfile({ auth, store = null, products = [], chat_m
         setCartCount(nextItems.reduce((total, item) => total + Number(item.qty || 0), 0));
     };
 
-    const handleSendMessage = (event) => {
-        event.preventDefault();
-
-        if (!user) {
-            router.visit('/login');
-            return;
-        }
-
-        const trimmed = draft.trim();
-        if (!trimmed) {
-            return;
-        }
-
-        setMessages((current) => [
-            ...current,
-            {
-                id: Date.now(),
-                sender: 'buyer',
-                name: user?.first_name || 'Anda',
-                content: trimmed,
-                created_at: new Date().toISOString(),
-            },
-        ]);
-        setDraft('');
-    };
-
     return (
         <main className="min-h-screen bg-background text-foreground">
             <header className="sticky top-0 z-20 border-b border-border bg-background/80 backdrop-blur-sm">
-                <div className="mx-auto flex max-w-7xl items-center justify-between gap-4 px-4 py-3 sm:px-6 lg:px-8">
+                <div className="mx-auto flex page-container items-center justify-between gap-4 page-gutter py-3">
                     <div className="flex items-center gap-3">
                         <Link href="/" className="flex items-center gap-3">
                             <img
@@ -98,6 +72,8 @@ export default function StoreProfile({ auth, store = null, products = [], chat_m
                             </div>
                         </Link>
                     </div>
+
+                    <MarketplaceNavigation />
 
                     <div className="flex items-center gap-2 sm:gap-3">
                         <Link
@@ -117,13 +93,8 @@ export default function StoreProfile({ auth, store = null, products = [], chat_m
                 </div>
             </header>
 
-            <div className="mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-8">
-                <div className="mb-6 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                    <Link href="/products" className="inline-flex items-center gap-2 text-sm font-medium text-primary hover:underline">
-                        <ArrowRight className="size-4 rotate-180" />
-                        Kembali ke produk
-                    </Link>
-                </div>
+            <div className="mx-auto page-container page-gutter py-6">
+                <div className="mb-6"><PageBreadcrumbs items={[{ label: 'Beranda', href: '/' }, { label: 'Produk', href: '/products' }, { label: store?.name ?? 'Toko' }]} /></div>
 
                 <section className="overflow-hidden rounded-[30px] border border-border bg-card shadow-sm">
                     <div className="grid gap-6 p-6 lg:grid-cols-[0.9fr_1.1fr] lg:p-8">
@@ -140,10 +111,10 @@ export default function StoreProfile({ auth, store = null, products = [], chat_m
                         <div className="flex flex-col justify-center">
                             <div className="inline-flex w-fit items-center gap-2 rounded-full border border-primary/20 bg-primary/5 px-3 py-1.5 text-xs font-semibold uppercase tracking-[0.18em] text-primary">
                                 <StoreIcon className="size-4" />
-                                Toko resmi
+                                Profil toko
                             </div>
-                            <h1 className="mt-4 text-3xl font-semibold text-foreground sm:text-4xl">{store?.name || 'Toko Pasaraya'}</h1>
-                            <p className="mt-2 text-sm text-muted-foreground">{store?.slug ? `@${store.slug}` : 'Toko lokal'}</p>
+                            <h1 className="mt-4 text-3xl font-semibold text-foreground sm:text-4xl">{store?.name || 'Nama toko tidak tersedia'}</h1>
+                            {store?.slug ? <p className="mt-2 text-sm text-muted-foreground">@{store.slug}</p> : null}
 
                             <div className="mt-5 flex flex-wrap gap-4 text-sm text-muted-foreground">
                                 <div className="flex items-center gap-2">
@@ -184,9 +155,11 @@ export default function StoreProfile({ auth, store = null, products = [], chat_m
                                         <article key={product.id} className="overflow-hidden rounded-[24px] border border-border bg-background shadow-sm">
                                             <div className="relative h-48 overflow-hidden bg-primary/5">
                                                 <img src={image} alt={product.name} className="h-full w-full object-cover" />
-                                                <div className="absolute left-3 top-3 rounded-full bg-background/90 px-2.5 py-1 text-[10px] font-semibold uppercase tracking-[0.12em] text-primary ring-1 ring-border">
-                                                    {product.badge || 'Populer'}
-                                                </div>
+                                                {product.badge ? (
+                                                    <div className="absolute left-3 top-3 rounded-full bg-background/90 px-2.5 py-1 text-[10px] font-semibold uppercase tracking-[0.12em] text-primary ring-1 ring-border">
+                                                        {product.badge}
+                                                    </div>
+                                                ) : null}
                                             </div>
 
                                             <div className="space-y-4 p-4">
@@ -204,7 +177,7 @@ export default function StoreProfile({ auth, store = null, products = [], chat_m
                                                     </div>
                                                     <div className="flex items-center gap-1 text-sm text-muted-foreground">
                                                         <Star className="size-3.5 fill-yellow-400 text-yellow-400" />
-                                                        {(product.rating ?? 4.8).toFixed(1)}
+                                                        {product.rating == null ? 'Baru' : `${Number(product.rating).toFixed(1)} (${product.review_count || 0})`}
                                                     </div>
                                                 </div>
 
@@ -239,33 +212,9 @@ export default function StoreProfile({ auth, store = null, products = [], chat_m
                             </div>
                         </div>
 
-                        <div className="mt-5 space-y-3 rounded-[22px] border border-border bg-background p-3">
-                            {messages.length > 0 ? (
-                                messages.map((message) => (
-                                    <div key={message.id} className={`max-w-[90%] rounded-2xl px-3 py-2 text-sm ${message.sender === 'buyer' ? 'ml-auto bg-primary text-primary-foreground' : 'bg-muted text-foreground'}`}>
-                                        <p className="mb-1 text-[10px] font-semibold uppercase tracking-[0.14em] opacity-80">{message.name}</p>
-                                        <p>{message.content}</p>
-                                    </div>
-                                ))
-                            ) : (
-                                <div className="rounded-2xl bg-muted px-3 py-4 text-sm text-muted-foreground">
-                                    Mulai chat untuk menanyakan stok atau detail produk.
-                                </div>
-                            )}
+                        <div className="mt-5 rounded-[22px] border border-border bg-background p-4 text-sm text-muted-foreground">
+                            Fitur chat dengan toko belum aktif. Silakan gunakan informasi kontak toko yang tersedia.
                         </div>
-
-                        <form onSubmit={handleSendMessage} className="mt-5 flex gap-2">
-                            <input
-                                type="text"
-                                value={draft}
-                                onChange={(event) => setDraft(event.target.value)}
-                                placeholder="Tulis pesan untuk toko..."
-                                className="w-full rounded-full border border-border bg-background px-4 py-3 text-sm text-foreground placeholder:text-muted-foreground focus:border-primary focus:outline-none"
-                            />
-                            <button type="submit" className="inline-flex items-center justify-center rounded-full bg-primary p-3 text-primary-foreground transition hover:opacity-90">
-                                <Send className="size-4" />
-                            </button>
-                        </form>
                     </aside>
                 </div>
             </div>

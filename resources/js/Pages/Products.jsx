@@ -1,4 +1,5 @@
-import { Link, router } from '@inertiajs/react';
+import { Link, router, usePage } from '@inertiajs/react';
+import MarketplaceNavigation from '../components/marketplace-navigation';
 import {
     ArrowRight,
     ChevronDown,
@@ -41,9 +42,11 @@ function ProductCard({ product, isAdded, isSaved, onAddToCart, onToggleSave }) {
     return (
         <article className="group overflow-hidden rounded-[26px] border border-border bg-card shadow-sm transition-all duration-200 hover:-translate-y-1 hover:shadow-md">
             <div className="relative h-52 overflow-hidden border-b border-border bg-gradient-to-br from-primary/10 via-background to-primary/5">
-                <span className="absolute left-3 top-3 z-10 rounded-full bg-background/90 px-2.5 py-1 text-[10px] font-semibold uppercase tracking-[0.14em] text-primary ring-1 ring-border">
-                    {product.badge || 'Populer'}
-                </span>
+                {product.badge ? (
+                    <span className="absolute left-3 top-3 z-10 rounded-full bg-background/90 px-2.5 py-1 text-[10px] font-semibold uppercase tracking-[0.14em] text-primary ring-1 ring-border">
+                        {product.badge}
+                    </span>
+                ) : null}
                 <button
                     type="button"
                     aria-label={isSaved ? `Hapus ${product.name} dari daftar simpan` : `Simpan ${product.name}`}
@@ -72,7 +75,7 @@ function ProductCard({ product, isAdded, isSaved, onAddToCart, onToggleSave }) {
                     </span>
                     <div className="flex items-center gap-1 text-sm text-muted-foreground">
                         <Star className="size-3.5 fill-yellow-400 text-yellow-400" />
-                        {(product.rating ?? 4.8).toFixed(1)}
+                        {product.rating == null ? 'Baru' : `${Number(product.rating).toFixed(1)} (${product.review_count || 0})`}
                     </div>
                 </div>
 
@@ -92,7 +95,7 @@ function ProductCard({ product, isAdded, isSaved, onAddToCart, onToggleSave }) {
                         />
                         <div className="mt-1 flex items-center gap-1">
                             <MapPin className="size-3.5" />
-                            {product.city || 'Pasar Lokal'}
+                            {product.city || 'Lokasi tidak tersedia'}
                         </div>
                     </div>
                     <div className="text-right">
@@ -149,7 +152,8 @@ export default function Products({
     const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
     const [cartCount, setCartCount] = useState(() => (user ? getCartCount(user.id) : 0));
     const [addedProductId, setAddedProductId] = useState(null);
-    const [savedProductIds, setSavedProductIds] = useState([]);
+    const { props } = usePage();
+    const savedProductIds = props.favorite_product_ids ?? [];
 
     useEffect(() => {
         const updateCount = () => setCartCount(user ? getCartCount(user.id) : 0);
@@ -212,19 +216,23 @@ export default function Products({
             return;
         }
 
-        setSavedProductIds((currentIds) =>
-            currentIds.includes(productId)
-                ? currentIds.filter((id) => id !== productId)
-                : [...currentIds, productId],
-        );
+        const isSaved = savedProductIds.includes(Number(productId)) || savedProductIds.includes(productId);
+        const options = { preserveScroll: true, preserveState: true };
+
+        if (isSaved) {
+            router.delete(`/favorites/${productId}`, options);
+        } else {
+            router.post(`/favorites/${productId}`, {}, options);
+        }
     };
 
     const displayedProducts = productList ?? [];
+    const featuredProduct = displayedProducts[0] ?? null;
 
     return (
         <main className="min-h-screen bg-background text-foreground">
             <header className="sticky top-0 z-20 border-b border-border bg-background/80 backdrop-blur-sm">
-                <div className="mx-auto flex max-w-7xl items-center justify-between gap-4 px-4 py-3 sm:px-6 lg:px-8">
+                <div className="mx-auto flex page-container items-center justify-between gap-4 page-gutter py-3">
                     <Link href="/" className="flex items-center gap-3">
                         <img src="/images/logo.png" alt="Pasaraya logo" className="size-10 rounded-xl border border-border bg-background object-contain p-1.5" />
                         <div>
@@ -233,13 +241,7 @@ export default function Products({
                         </div>
                     </Link>
 
-                    <nav className="hidden items-center gap-6 text-sm font-medium text-muted-foreground md:flex">
-                        <Link href="/">Beranda</Link>
-                        <Link href="/products" className="text-foreground">Produk</Link>
-                        <Link href="/categories">Kategori</Link>
-                        <Link href="/sell">Jual</Link>
-                        <Link href="/deals">Promo</Link>
-                    </nav>
+                    <MarketplaceNavigation />
 
                     <div className="hidden flex-1 max-w-xl items-center rounded-full border border-border bg-card px-3 py-2 shadow-sm md:flex">
                         <Search className="mr-2 size-4 text-muted-foreground" />
@@ -254,16 +256,7 @@ export default function Products({
                     </div>
 
                     <div className="flex items-center gap-2 sm:gap-3">
-                        <Button
-                            type="button"
-                            variant="ghost"
-                            size="icon"
-                            className="rounded-full md:hidden"
-                            aria-label={mobileFiltersOpen ? 'Tutup filter' : 'Buka filter'}
-                            onClick={() => setMobileFiltersOpen((current) => !current)}
-                        >
-                            {mobileFiltersOpen ? <X className="size-4" /> : <Menu className="size-4" />}
-                        </Button>
+
                         <Link href={user ? '/cart' : '/login'} className="inline-flex items-center rounded-full border border-border bg-background px-2.5 py-2 text-sm font-medium text-foreground transition hover:border-primary/30 hover:text-primary">
                             <ShoppingCart className="size-4" />
                             <span className="ml-2 hidden sm:inline">Keranjang</span>
@@ -280,7 +273,7 @@ export default function Products({
 
             {mobileFiltersOpen ? (
                 <div className="border-b border-border bg-card md:hidden">
-                    <div className="mx-auto max-w-7xl px-4 py-4 sm:px-6">
+                    <div className="mx-auto page-container page-gutter py-4">
                         <div className="flex items-center gap-2 rounded-full border border-border bg-background px-3 py-2 text-sm text-muted-foreground">
                             <Search className="size-4" />
                             <input
@@ -296,9 +289,9 @@ export default function Products({
                 </div>
             ) : null}
 
-            <section className="mx-auto max-w-7xl px-4 pb-8 pt-6 sm:px-6 lg:px-8">
+            <section className="mx-auto page-container page-gutter pb-8 pt-6">
                 <div className="overflow-hidden rounded-[30px] border border-border bg-card shadow-sm">
-                    <div className="grid gap-8 p-6 sm:p-8 lg:grid-cols-[1.2fr_0.8fr] lg:p-10">
+                    <div className={`grid gap-8 p-6 sm:p-8 lg:p-10 ${featuredProduct ? 'lg:grid-cols-[1.2fr_0.8fr]' : 'lg:grid-cols-1'}`}>
                         <div className="flex flex-col justify-center">
                             <div className="mb-4 inline-flex w-fit items-center gap-2 rounded-full border border-primary/20 bg-primary/5 px-3 py-1.5 text-sm font-medium text-primary">
                                 <Sparkles className="size-4" />
@@ -337,36 +330,38 @@ export default function Products({
                             </div>
                         </div>
 
-                        <div className="flex items-center justify-center">
-                            <div className="w-full max-w-md rounded-[28px] border border-border bg-gradient-to-br from-primary/10 via-background to-primary/5 p-4 shadow-sm">
-                                <div className="rounded-[22px] border border-border bg-card p-3">
-                                    <div className="relative overflow-hidden rounded-[18px] bg-muted">
-                                        <img
-                                            src="/images/producs/image_1.webp"
-                                            alt="Pilihan pasar lokal"
-                                            className="h-72 w-full object-cover"
-                                        />
-                                        <div className="absolute left-3 top-3 rounded-full bg-background/90 px-2.5 py-1 text-[10px] font-semibold uppercase tracking-[0.14em] text-primary ring-1 ring-border">
-                                            Pilihan hari ini
+                        {featuredProduct ? (
+                            <div className="flex items-center justify-center">
+                                <Link href={`/products/${featuredProduct.id}`} className="w-full max-w-md rounded-[28px] border border-border bg-gradient-to-br from-primary/10 via-background to-primary/5 p-4 shadow-sm">
+                                    <div className="rounded-[22px] border border-border bg-card p-3">
+                                        <div className="relative overflow-hidden rounded-[18px] bg-muted">
+                                            <img
+                                                src={featuredProduct.image || '/images/producs/image_1.webp'}
+                                                alt={featuredProduct.name}
+                                                className="h-72 w-full object-cover"
+                                            />
+                                            <div className="absolute left-3 top-3 rounded-full bg-background/90 px-2.5 py-1 text-[10px] font-semibold uppercase tracking-[0.14em] text-primary ring-1 ring-border">
+                                                Produk katalog
+                                            </div>
+                                        </div>
+                                        <div className="mt-4 flex items-center justify-between gap-3">
+                                            <div>
+                                                <p className="text-xs uppercase tracking-[0.15em] text-muted-foreground">Tersedia di Pasaraya</p>
+                                                <p className="mt-1 text-xl font-semibold text-foreground">{featuredProduct.name}</p>
+                                            </div>
+                                            <div className="rounded-full bg-secondary px-2.5 py-1 text-sm font-semibold text-secondary-foreground">
+                                                {formatPrice(featuredProduct.price)}
+                                            </div>
                                         </div>
                                     </div>
-                                    <div className="mt-4 flex items-center justify-between gap-3">
-                                        <div>
-                                            <p className="text-xs uppercase tracking-[0.15em] text-muted-foreground">Paling disukai</p>
-                                            <p className="mt-1 text-xl font-semibold text-foreground">Paket dapur lokal</p>
-                                        </div>
-                                        <div className="rounded-full bg-secondary px-2.5 py-1 text-sm font-semibold text-secondary-foreground">
-                                            {formatPrice(228000)}
-                                        </div>
-                                    </div>
-                                </div>
+                                </Link>
                             </div>
-                        </div>
+                        ) : null}
                     </div>
                 </div>
             </section>
 
-            <section className="mx-auto max-w-7xl px-4 pb-4 sm:px-6 lg:hidden lg:px-8">
+            <section className="mx-auto page-container page-gutter pb-4 lg:hidden">
                 <div className="flex gap-2 overflow-x-auto pb-1">
                     {categories.map((category) => (
                         <button
@@ -385,7 +380,7 @@ export default function Products({
                 </div>
             </section>
 
-            <section id="catalog" className="mx-auto grid max-w-7xl gap-6 px-4 pb-12 sm:px-6 lg:grid-cols-[260px_1fr] lg:px-8">
+            <section id="catalog" className="mx-auto grid page-container gap-6 page-gutter pb-12 lg:grid-cols-[260px_1fr]">
                 <aside className="hidden rounded-[28px] border border-border bg-card p-5 shadow-sm lg:block">
                     <div className="flex items-center justify-between">
                         <h3 className="text-lg font-semibold text-foreground">Kategori</h3>
